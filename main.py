@@ -1,16 +1,33 @@
-# This is a sample Python script.
+"""
+╔══════════════════════════════════════════════════════════════╗
+║         ÉCO-DÉFENSEURS vs POLLUEURS                         ║
+║         Inspiré de Plants vs Zombies - Thème Écologie       ║
+╚══════════════════════════════════════════════════════════════╝
+Lancement : python main.py
+"""
 
-# Press Maj+F10 to execute it or replace it with your code.
-# Press Double Shift to search everywhere for classes, files, tool windows, actions, and settings.
+import tkinter as tk
+from game_engine import GameEngine
+from screens import MenuScreen
 
 
-def print_hi(name):
-    # Use a breakpoint in the code line below to debug your script.
-    print(f'Hi, {name}')  # Press Ctrl+F8 to toggle the breakpoint.
+def main():
+    root = tk.Tk()
+    root.title("🌿 Éco-Défenseurs vs Pollueurs 🏭")
+    root.resizable(False, False)
+    root.configure(bg="#1a2e1a")
+
+    # Centre la fenêtre
+    w, h = 1200, 700
+    sw = root.winfo_screenwidth()
+    sh = root.winfo_screenheight()
+    root.geometry(f"{w}x{h}+{(sw-w)//2}+{(sh-h)//2}")
+
+    app = GameEngine(root)
+    app.show_menu()
+
+    root.mainloop()
 
 
-# Press the green button in the gutter to run the script.
-if __name__ == '__main__':
-    print_hi('PyCharm')
-
-# See PyCharm help at https://www.jetbrains.com/help/pycharm/
+if __name__ == "__main__":
+    main()
