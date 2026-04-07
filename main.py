@@ -1,7 +1,7 @@
 """
 ╔══════════════════════════════════════════════════════════════╗
-║         ÉCO-DÉFENSEURS vs POLLUEURS                         ║
-║         Inspiré de Plants vs Zombies - Thème Écologie       ║
+║         ÉCO-DÉFENSEURS vs POLLUEURS                          ║
+║         Inspiré de Plants vs Zombies - Thème Écologie        ║
 ╚══════════════════════════════════════════════════════════════╝
 Lancement : python main.py
 """
@@ -25,7 +25,6 @@ def main():
 
     app = GameEngine(root)
     app.show_menu()
-
     root.mainloop()
 
 
