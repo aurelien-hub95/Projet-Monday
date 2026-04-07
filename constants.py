@@ -1,0 +1,277 @@
+"""
+Constantes globales du jeu Éco-Défenseurs vs Pollueurs
+"""
+
+# ── Fenêtre ────────────────────────────────────────────────────
+WINDOW_W = 1200
+WINDOW_H = 700
+
+# ── Grille de jeu ──────────────────────────────────────────────
+GRID_COLS = 9
+GRID_ROWS = 5
+CELL_W = 100
+CELL_H = 90
+GRID_X = 200          # Décalage gauche (zone de sélection)
+GRID_Y = 120          # Décalage haut
+LANE_Y_OFFSETS = [GRID_Y + r * CELL_H + CELL_H // 2 for r in range(GRID_ROWS)]
+
+# ── Timing (ms) ────────────────────────────────────────────────
+TICK_MS = 50           # Rafraîchissement de la boucle (20 FPS)
+WAVE_INTERVAL = 30000  # 30 s entre les vagues
+SPAWN_INTERVAL = 4000  # Délai min entre spawn pollueurs
+SUN_SPAWN_INTERVAL = 7000  # Soleil toutes les 7 s
+
+# ── Ressources ─────────────────────────────────────────────────
+INITIAL_SUN = 150
+SUN_VALUE = 25          # Valeur d'un soleil ramassé
+
+# ── Couleurs ───────────────────────────────────────────────────
+C_BG           = "#0d1f0d"
+C_GRID_EVEN    = "#1a3a1a"
+C_GRID_ODD     = "#1f4020"
+C_GRID_HOVER   = "#2a5a2a"
+C_GRID_SELECTED= "#4a9e4a"
+C_TEXT         = "#e8f5e8"
+C_TEXT_DIM     = "#8ab88a"
+C_SUN          = "#ffd700"
+C_ENERGY_BAR   = "#00cc66"
+C_HP_BAR_BG    = "#440000"
+C_HP_BAR       = "#cc2222"
+C_HP_ECO       = "#22cc44"
+C_WAVE_TEXT    = "#ff6600"
+C_VICTORY      = "#00ff88"
+C_DEFEAT       = "#ff2244"
+C_PANEL_BG     = "#0a1a0a"
+C_PANEL_BORDER = "#2a5a2a"
+
+# ── Pollueurs (ennemis) ────────────────────────────────────────
+POLLUEURS = {
+    "plastique": {
+        "label": "🛢️ Sac Plastique",
+        "emoji": "🛢️",
+        "hp": 100,
+        "speed": 0.4,        # pixels/tick
+        "damage": 10,
+        "reward": 10,
+        "color": "#888888",
+        "desc": "Ennemi basique, avance lentement"
+    },
+    "dechet": {
+        "label": "🗑️ Déchet",
+        "emoji": "🗑️",
+        "hp": 180,
+        "speed": 0.3,
+        "damage": 15,
+        "reward": 15,
+        "color": "#995500",
+        "desc": "Résistant, se déplace lentement"
+    },
+    "fumee": {
+        "label": "🏭 Nuage Toxique",
+        "emoji": "🏭",
+        "hp": 80,
+        "speed": 0.7,
+        "damage": 20,
+        "reward": 20,
+        "color": "#666699",
+        "desc": "Rapide mais fragile"
+    },
+    "petrole": {
+        "label": "🛞 Baril Pétrole",
+        "emoji": "🛞",
+        "hp": 350,
+        "speed": 0.2,
+        "damage": 30,
+        "reward": 35,
+        "color": "#222222",
+        "desc": "Très résistant, lent"
+    },
+    "acide": {
+        "label": "☣️ Pluie Acide",
+        "emoji": "☣️",
+        "hp": 120,
+        "speed": 0.6,
+        "damage": 25,
+        "reward": 25,
+        "color": "#88bb00",
+        "desc": "Attaque toute la rangée"
+    },
+    "boss": {
+        "label": "💀 Méga-Pollueur",
+        "emoji": "💀",
+        "hp": 800,
+        "speed": 0.15,
+        "damage": 50,
+        "reward": 100,
+        "color": "#cc0000",
+        "desc": "Boss de fin de niveau !"
+    },
+}
+
+# ── Défenseurs (plantes/éco-guerriers) ────────────────────────
+DEFENDERS = {
+    "tournesol": {
+        "label": "🌻 Tournesol",
+        "emoji": "🌻",
+        "cost": 50,
+        "hp": 80,
+        "cooldown": 500,  # ms entre actions
+        "color": "#ffcc00",
+        "action": "sun",
+        "action_val": 25,
+        "desc": "Produit de l'énergie solaire",
+        "range": 0,
+        "projectile": None,
+    },
+    "chene": {
+        "label": "🌳 Chêne",
+        "emoji": "🌳",
+        "cost": 100,
+        "hp": 200,
+        "cooldown": 1500,
+        "color": "#228b22",
+        "action": "shoot",
+        "action_val": 30,
+        "desc": "Tire des glands sur les pollueurs",
+        "range": CELL_W * 9,
+        "projectile": "🟤",
+    },
+    "cactus": {
+        "label": "🌵 Cactus",
+        "emoji": "🌵",
+        "cost": 75,
+        "hp": 150,
+        "cooldown": 800,
+        "color": "#3d9900",
+        "action": "shoot",
+        "action_val": 20,
+        "desc": "Tire rapidement des épines",
+        "range": CELL_W * 9,
+        "projectile": "▸",
+    },
+    "champignon": {
+        "label": "🍄 Champignon",
+        "emoji": "🍄",
+        "cost": 50,
+        "hp": 60,
+        "cooldown": 3000,
+        "color": "#cc4444",
+        "action": "explode",
+        "action_val": 120,
+        "desc": "Explose et détruit tout autour",
+        "range": CELL_W * 1.5,
+        "projectile": None,
+    },
+    "algue": {
+        "label": "🌊 Algue Marine",
+        "emoji": "🌊",
+        "cost": 125,
+        "hp": 100,
+        "cooldown": 2000,
+        "color": "#0099cc",
+        "action": "slow",
+        "action_val": 0.5,  # facteur de ralentissement
+        "desc": "Ralentit les pollueurs",
+        "range": CELL_W * 2,
+        "projectile": "💧",
+    },
+    "lierre": {
+        "label": "🌿 Lierre Mur",
+        "emoji": "🌿",
+        "cost": 50,
+        "hp": 400,
+        "cooldown": 9999,
+        "color": "#006600",
+        "action": "block",
+        "action_val": 0,
+        "desc": "Bloque les pollueurs, très résistant",
+        "range": 0,
+        "projectile": None,
+    },
+    "abeille": {
+        "label": "🐝 Ruche d'Abeilles",
+        "emoji": "🐝",
+        "cost": 175,
+        "hp": 120,
+        "cooldown": 1200,
+        "color": "#ffaa00",
+        "action": "shoot_multi",
+        "action_val": 25,
+        "desc": "Tire dans 3 directions à la fois",
+        "range": CELL_W * 9,
+        "projectile": "🐝",
+    },
+    "solaire": {
+        "label": "☀️ Panneau Solaire",
+        "emoji": "☀️",
+        "cost": 150,
+        "hp": 90,
+        "cooldown": 400,
+        "color": "#ffdd00",
+        "action": "sun",
+        "action_val": 50,
+        "desc": "Gros générateur d'énergie solaire",
+        "range": 0,
+        "projectile": None,
+    },
+}
+
+# ── Vagues par niveau ──────────────────────────────────────────
+LEVELS = [
+    {
+        "name": "Niveau 1 — La Forêt Menacée",
+        "bg_color": "#1a3a1a",
+        "waves": [
+            ["plastique", "plastique", "dechet"],
+            ["plastique", "plastique", "plastique", "dechet"],
+            ["dechet", "fumee", "plastique", "plastique"],
+        ],
+        "sun_bonus": 0,
+    },
+    {
+        "name": "Niveau 2 — La Rivière Polluée",
+        "bg_color": "#0a2a3a",
+        "waves": [
+            ["plastique", "fumee", "dechet", "fumee"],
+            ["petrole", "plastique", "fumee", "dechet"],
+            ["petrole", "petrole", "fumee", "fumee", "dechet"],
+        ],
+        "sun_bonus": 25,
+    },
+    {
+        "name": "Niveau 3 — La Ville Empoisonnée",
+        "bg_color": "#2a1a0a",
+        "waves": [
+            ["fumee", "acide", "dechet", "petrole"],
+            ["acide", "acide", "fumee", "petrole", "plastique"],
+            ["petrole", "acide", "fumee", "dechet", "boss"],
+        ],
+        "sun_bonus": 50,
+    },
+]
+
+# ── Messages d'ambiance ─────────────────────────────────────────
+WAVE_MESSAGES = [
+    "🚨 Nouvelle vague de pollueurs !",
+    "⚠️ Les pollueurs attaquent !",
+    "🌍 Protégez la planète !",
+    "💪 Tenez bon !",
+    "🌿 La nature a besoin de vous !",
+]
+
+VICTORY_MESSAGES = [
+    "🎉 Bravo ! La nature est sauvée !",
+    "🌍 Vous avez protégé la planète !",
+    "🌿 Les éco-défenseurs ont triomphé !",
+]
+
+ECO_FACTS = [
+    "💡 Saviez-vous ? 8 millions de tonnes de plastique finissent dans les océans chaque année.",
+    "🌳 Un seul arbre absorbe 22 kg de CO₂ par an.",
+    "☀️ Le solaire est l'énergie qui croît le plus vite dans le monde.",
+    "🐝 Les abeilles pollinisent 70% de nos cultures alimentaires.",
+    "💧 Seulement 1% de l'eau sur Terre est directement consommable.",
+    "🌿 La déforestation cause 15% des émissions mondiales de gaz à effet de serre.",
+    "♻️ Recycler une tonne d'aluminium économise 14 000 kWh d'électricité.",
+    "🦋 50% des espèces animales pourraient disparaître d'ici 2100.",
+]
