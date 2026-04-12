@@ -23,7 +23,7 @@ class GameEngine:
         self.score = 0
         self.lives = 5
         self.high_score = 0
-        self.high_level = 0   # ← niveau le plus élevé atteint (pour l'encyclopédie)
+        self.high_level = 0   # niveau le plus élevé atteint (pour l'encyclopédie)
 
         self.defenders: list[Defender] = []
         self.pollueurs: list[Pollueur] = []
@@ -49,8 +49,7 @@ class GameEngine:
         self._ui_ids = []
         self._messages = []
 
-        # ── Messages écologiques ───────────────────────────────
-        # On évite d'afficher le même message trop souvent
+        # Messages écologiques — évite d'afficher le même trop souvent
         self._last_eco_msg = {}   # ptype → timestamp du dernier affichage
 
         self.stats = {
@@ -59,6 +58,7 @@ class GameEngine:
             "soleils_collectes": 0,
             "vagues_survivees": 0,
         }
+        self._killed_ids: set = set()
 
     # ══════════════════════════════════════════════════════════
     #  NAVIGATION
@@ -95,6 +95,7 @@ class GameEngine:
         self.wave_active = False
         self._last_eco_msg = {}
         self.stats = {k: 0 for k in self.stats}
+        self._killed_ids = set()  # ← CORRECTION : reset anti-doublon
 
         self._clear_screen()
         self._build_game_ui()
@@ -159,7 +160,7 @@ class GameEngine:
                 self.pollueurs.append(p)
                 self.next_spawn_time = now + random.randint(1500, 3500)
 
-                # ── Message écologique à l'apparition ──────────
+                # Message écologique à l'apparition
                 self._show_eco_spawn_message(ptype, now)
 
             return
@@ -188,10 +189,7 @@ class GameEngine:
                 self._show_message(msg, C_WAVE_TEXT, duration=2500)
 
     def _show_eco_spawn_message(self, ptype, now):
-        """
-        Affiche le message écologique lié à l'ennemi qui vient d'apparaître.
-        Limité à une fois toutes les 15 secondes par type d'ennemi.
-        """
+        """Affiche le message écologique lié à l'ennemi — max 1 fois / 15 s par type."""
         last = self._last_eco_msg.get(ptype, 0)
         if now - last < 15000:
             return
@@ -203,7 +201,7 @@ class GameEngine:
 
     def _on_level_complete(self):
         self.high_score = max(self.high_score, self.score)
-        self.high_level = max(self.high_level, self.level_index)  # ← mise à jour
+        self.high_level = max(self.high_level, self.level_index)
         if self.level_index + 1 < len(LEVELS):
             self.state = "shop"
             self._stop_loop()
@@ -240,6 +238,43 @@ class GameEngine:
                 continue
             if d.action in ("shoot", "shoot_multi"):
                 self._defender_shoot(d)
+            elif d.action == "explode":
+                self._defender_explode_auto(d)
+            elif d.action == "slow":
+                self._defender_slow_auto(d)
+
+    def _defender_explode_auto(self, d):
+        """Champignon : explose automatiquement quand un ennemi est proche."""
+        if not d.can_act():
+            return
+        nearby = [p for p in self.pollueurs
+                  if p.alive and p.row == d.row and 0 < d.px - p.px < d.range * 1.5]
+        if not nearby:
+            return
+        for p in self.pollueurs:
+            if not p.alive:
+                continue
+            if math.hypot(p.px - d.px, p.py - d.py) <= d.range:
+                p.take_damage(d.action_val)
+                if not p.alive:
+                    self._on_pollueur_killed(p)
+        self.explosions.append(Explosion(d.px, d.py, d.range, self.canvas))
+        d.alive = False
+        d.mark_acted()
+
+    def _defender_slow_auto(self, d):
+        """Algue : ralentit automatiquement les ennemis sur sa rangée à portée."""
+        if not d.can_act():
+            return
+        slowed = False
+        for p in self.pollueurs:
+            if p.alive and p.row == d.row and 0 < d.px - p.px <= d.range:
+                p.apply_slow(3000)
+                slowed = True
+        if slowed:
+            self.projectiles.append(
+                Projectile(d.px + 30, d.py, 1, 0, "💧", "#0099cc", d.row))
+            d.mark_acted()
 
     def _defender_shoot(self, d):
         if not d.can_act():
@@ -337,6 +372,11 @@ class GameEngine:
                 self.explosions.remove(ex)
 
     def _on_pollueur_killed(self, p):
+        """Comptabilise un kill — protection anti-doublon par id."""
+        pid = id(p)
+        if pid in self._killed_ids:
+            return
+        self._killed_ids.add(pid)
         self.score += p.reward
         self.stats["pollueurs_elimines"] += 1
 
@@ -447,6 +487,14 @@ class GameEngine:
         self.canvas = self.game_screen.canvas
 
     def _clear_screen(self):
+        """Détruit tous les widgets et stoppe les animations en cours."""
+        for w in self.root.winfo_children():
+            # Stoppe les animations des écrans (MenuScreen, VictoryScreen…)
+            if hasattr(w, '_active'):
+                w._active = False
+            for child in w.winfo_children():
+                if hasattr(child, '_active'):
+                    child._active = False
         for w in self.root.winfo_children():
             w.destroy()
         self.canvas = None
@@ -472,15 +520,12 @@ class GameEngine:
         self._messages.append((text, color, now + duration, cid, "normal"))
 
     def _show_eco_message(self, text):
-        """
-        Message écologique : bandeau en bas de l'écran, style alerte.
-        Dure 5 secondes et est bien visible.
-        """
+        """Message écologique : bandeau en bas de l'écran, dure 5 secondes."""
         if not self.canvas:
             return
         now = time.time() * 1000
 
-        # Supprimer l'ancien message écologique s'il existe
+        # Supprime l'ancien message écologique
         self._messages = [m for m in self._messages if m[4] != "eco"]
 
         y = GRID_Y + GRID_ROWS * CELL_H + 30

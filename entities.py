@@ -4,6 +4,7 @@ Entités du jeu : Défenseurs (plantes éco) et Déchets (ennemis)
 
 import time
 import random
+import math
 from constants import *
 
 
@@ -174,7 +175,7 @@ class Pollueur:
 
         x = int(self.px)
         y = int(self.py)
-        wobble_off = int(2 * __import__('math').sin(__import__('math').radians(self._wobble)))
+        wobble_off = int(2 * math.sin(math.radians(self._wobble)))
 
         cid = canvas.create_oval(x - 28, y - 28 + wobble_off,
                                    x + 28, y + 28 + wobble_off,
@@ -238,7 +239,7 @@ class Projectile:
         for p in pollueurs:
             if not p.alive:
                 continue
-            if abs(p.py - self.y) < CELL_H * 0.6:
+            if p.row == self.target_row:
                 if abs(p.px - self.x) < 30:
                     return p
         return None
@@ -300,7 +301,6 @@ class SunToken:
                 pass
         self._ids = []
 
-        import math
         pulse = int(3 * math.sin(math.radians(self._phase)))
         r = 20 + pulse
 

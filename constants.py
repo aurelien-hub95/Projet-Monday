@@ -11,8 +11,8 @@ GRID_COLS = 9
 GRID_ROWS = 5
 CELL_W = 100
 CELL_H = 90
-GRID_X = 15           # Petit décalage gauche (défenseurs en haut maintenant)
-GRID_Y = 140          # Plus grand décalage haut (barre défenseurs + HUD)
+GRID_X = 15           # Petit décalage gauche
+GRID_Y = 140          # Décalage haut (barre défenseurs + HUD)
 LANE_Y_OFFSETS = [GRID_Y + r * CELL_H + CELL_H // 2 for r in range(GRID_ROWS)]
 
 # ── Timing (ms) ────────────────────────────────────────────────
@@ -46,7 +46,6 @@ C_PANEL_BORDER = "#2a5a2a"
 C_ECO_MSG      = "#ffdd44"   # Couleur messages écologiques
 
 # ── Déchets (ennemis) ──────────────────────────────────────────
-# eco_message : affiché quand l'ennemi apparaît
 POLLUEURS = {
     "plastique": {
         "label": "🛢️ Sac Plastique",

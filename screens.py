@@ -21,10 +21,13 @@ class MenuScreen:
     def __init__(self, root, engine):
         self.root = root
         self.engine = engine
+        self._active = True  # ← CORRECTION : contrôle l'animation
 
         canvas = tk.Canvas(root, width=WINDOW_W, height=WINDOW_H,
                            bg=C_BG, highlightthickness=0)
         canvas.pack()
+        # Expose _active sur le widget pour que _clear_screen puisse le stopper
+        canvas._active = self  # référence vers self pour le setter
 
         self._canvas = canvas
         self._particles = [(random.randint(0, WINDOW_W),
@@ -64,7 +67,6 @@ class MenuScreen:
                                 text=f"🏆 Meilleur score : {engine.high_score}",
                                 font=("Arial", 13, "bold"), fill=C_SUN)
 
-        # Bouton encyclopédie depuis le menu
         self._make_button(canvas, WINDOW_W // 2, 610,
                           "📖 Encyclopédie Écologique",
                           "#1a3a5a",
@@ -105,6 +107,8 @@ class MenuScreen:
                                       fill="#1a4a1a", outline="", tags="star")
 
     def _animate_bg(self):
+        if not self._active:  # ← CORRECTION : stoppe quand on quitte l'écran
+            return
         self._canvas.delete("star")
         for i, (x, y, s) in enumerate(self._particles):
             ny = (y + s) % WINDOW_H
@@ -131,8 +135,7 @@ class EncyclopediaOverlay:
         self.canvas = canvas
         self.engine = engine
         self.from_menu = from_menu
-        self._tab = "defenders"   # "defenders" ou "enemies"
-        self._scroll = 0
+        self._tab = "defenders"
 
         # Cadre overlay
         self._frame = tk.Frame(root, bg="#0a1a0a",
@@ -147,7 +150,7 @@ class EncyclopediaOverlay:
             w.destroy()
 
         c = tk.Canvas(self._frame, bg="#0a1a0a", highlightthickness=0)
-        c.pack(fill="both", expand=True)
+        c.pack(side="left", fill="both", expand=True)
 
         # Titre
         c.create_text(510, 30, text="📖 Encyclopédie Écologique",
@@ -215,10 +218,14 @@ class EncyclopediaOverlay:
 
         c.configure(scrollregion=(0, 0, 1020, max(y + 20, 620)))
 
-        # Scrollbar
+        # Scrollbar + scroll molette
         sb = tk.Scrollbar(self._frame, orient="vertical", command=c.yview)
         sb.pack(side="right", fill="y")
         c.configure(yscrollcommand=sb.set)
+        # ← CORRECTION : scroll à la molette souris
+        c.bind("<MouseWheel>", lambda e: c.yview_scroll(int(-1*(e.delta/120)), "units"))
+        c.bind("<Button-4>", lambda e: c.yview_scroll(-1, "units"))   # Linux
+        c.bind("<Button-5>", lambda e: c.yview_scroll(1, "units"))    # Linux
 
     def _draw_entry(self, c, y, emoji, name, desc, extra, locked, color, border):
         h = 90
@@ -226,7 +233,7 @@ class EncyclopediaOverlay:
             c.create_rectangle(30, y, 990, y + h,
                                 fill="#111111", outline="#333333", width=2)
             c.create_text(510, y + h // 2,
-                           text=f"🔒 Entrée verrouillée — Progressez pour la débloquer",
+                           text="🔒 Entrée verrouillée — Progressez pour la débloquer",
                            font=("Arial", 13, "italic"), fill="#555555")
         else:
             c.create_rectangle(30, y, 990, y + h,
@@ -266,7 +273,7 @@ class GameScreen:
 
         self._draw_static_bg()
         self._draw_grid_cells()
-        self._draw_defender_bar()   # ← barre horizontale
+        self._draw_defender_bar()
         self._draw_hud()
         self._bind_events()
 
@@ -307,19 +314,13 @@ class GameScreen:
     # ── BARRE HORIZONTALE DES DÉFENSEURS ──────────────────────
 
     def _draw_defender_bar(self):
-        """
-        Affiche les plantes/défenseurs en ligne horizontale
-        entre le HUD et la grille (y : 52 → 132).
-        """
         c = self.canvas
         c.delete("defender_bar")
 
-        # Fond barre
         c.create_rectangle(0, 50, WINDOW_W, 133,
                             fill="#0d200d", outline="#2a5a2a", width=1,
                             tags="defender_bar")
 
-        # Niveau débloqué
         unlocked = getattr(self.engine, "high_level", self.engine.level_index)
 
         card_w = 112
@@ -350,7 +351,7 @@ class GameScreen:
                        lambda e, ri=r: c.itemconfig(ri, fill="#1a3a5a"))
 
     def _draw_defender_card(self, c, dtype, data, x, y, w, h, locked):
-        """Dessine une petite carte défenseur dans la barre horizontale."""
+        """Dessine une carte défenseur dans la barre horizontale."""
         selected = self.engine.selected_defender == dtype
         affordable = self.engine.sun >= data["cost"]
 
@@ -379,49 +380,35 @@ class GameScreen:
             text_col = C_TEXT if affordable else "#555555"
             cost_col = C_SUN if affordable else "#886600"
 
-            # Emoji
             c.create_text(x + 22, y + h // 2 - 5,
                            text=data["emoji"], font=("Arial", 22),
                            tags="defender_bar")
-            # Nom court
             short = data["label"].split(" ", 1)[-1]
             c.create_text(x + 38, y + 12,
                            text=short, font=("Arial", 7, "bold"),
                            fill=text_col, anchor="w", tags="defender_bar")
-            # Coût
             c.create_text(x + 38, y + 26,
                            text=f"☀️ {data['cost']}",
                            font=("Arial", 8, "bold"),
                            fill=cost_col, anchor="w", tags="defender_bar")
-            # HP
             c.create_text(x + 38, y + 40,
                            text=f"❤️ {data['hp']}",
                            font=("Arial", 7),
                            fill="#aa4444", anchor="w", tags="defender_bar")
 
-            # Sélectionné : indicateur
             if selected:
                 c.create_rectangle(x + 2, y + h - 8, x + w - 2, y + h - 2,
                                     fill="#00ff88", outline="",
                                     tags="defender_bar")
 
-            # Bind
-            for item in c.find_withtag("defender_bar"):
-                pass  # On bind directement sur rect + éléments ci-dessous
-
-            for tag_id in [rect]:
-                c.tag_bind(tag_id, "<Button-1>",
-                            lambda e, d=dtype: self._on_card_click(d))
-                c.tag_bind(tag_id, "<Enter>",
-                            lambda e, r=rect, b=bg: c.itemconfig(r, fill="#2a5a2a" if b != "#111111" else b))
-                c.tag_bind(tag_id, "<Leave>",
-                            lambda e, r=rect, b=bg: c.itemconfig(r, fill=b))
-
-        # Bind sur toute la zone de la carte via tag unique
-        tag = f"dcard_{dtype}"
-        c.addtag_overlapping(tag, x, y, x + w, y + h)
-        c.tag_bind(tag, "<Button-1>",
-                    lambda e, d=dtype, lk=locked: (not lk) and self._on_card_click(d))
+        # ← CORRECTION : bind direct sur le rect seulement (propre et fiable)
+        if not locked:
+            c.tag_bind(rect, "<Button-1>",
+                        lambda e, d=dtype: self._on_card_click(d))
+            c.tag_bind(rect, "<Enter>",
+                        lambda e, r=rect, b=bg: c.itemconfig(r, fill="#2a5a2a"))
+            c.tag_bind(rect, "<Leave>",
+                        lambda e, r=rect, b=bg: c.itemconfig(r, fill=b))
 
     def _on_card_click(self, dtype):
         if self.engine.sun >= DEFENDERS[dtype]["cost"]:
@@ -440,43 +427,35 @@ class GameScreen:
         eng = self.engine
         lvl = LEVELS[eng.level_index]
 
-        # Fond HUD
         c.create_rectangle(0, 0, WINDOW_W, 52,
                             fill="#060f06", outline="", tags="hud")
 
-        # Niveau
         c.create_text(10, 14, anchor="w",
                        text=lvl["name"],
                        font=("Arial", 11, "bold"), fill=C_TEXT, tags="hud")
 
-        # Énergie
         c.create_text(10, 36, anchor="w",
                        text=f"☀️ {eng.sun}",
                        font=("Arial", 14, "bold"), fill=C_SUN, tags="hud")
 
-        # Vies
         hearts = "❤️" * eng.lives + "🖤" * (5 - eng.lives)
         c.create_text(220, 28, anchor="w",
                        text=f"Vies : {hearts}",
                        font=("Arial", 11), fill="#ff6666", tags="hud")
 
-        # Score
         c.create_text(560, 28, anchor="w",
                        text=f"🏆 {eng.score}",
                        font=("Arial", 13, "bold"), fill=C_VICTORY, tags="hud")
 
-        # Vague
         wt = f"Vague {eng.wave_index + 1}/{len(LEVELS[eng.level_index]['waves'])}"
         c.create_text(WINDOW_W - 10, 28, anchor="e",
                        text=wt, font=("Arial", 12, "bold"),
                        fill=C_WAVE_TEXT, tags="hud")
 
-        # Pause
         if eng.state == "paused":
             c.create_text(WINDOW_W // 2, 28, text="⏸ PAUSE",
                            font=("Arial", 18, "bold"), fill="#ffcc00", tags="hud")
 
-        # Plante sélectionnée (sous le HUD, au-dessus de la barre)
         if eng.selected_defender:
             d = DEFENDERS[eng.selected_defender]
             c.create_text(WINDOW_W // 2, 42, anchor="center",
@@ -582,6 +561,7 @@ class GameScreen:
 
 class ShopScreen:
     def __init__(self, root, engine):
+        self._used = set()  # ← CORRECTION : anti-spam bonus
         self.root = root
         self.engine = engine
 
@@ -603,14 +583,13 @@ class ShopScreen:
                                 text=f"Prochain : {next_lvl['name']}",
                                 font=("Arial", 15, "bold"), fill=C_TEXT)
 
-        # Eco fact
         fact = random.choice(ECO_FACTS)
         canvas.create_text(WINDOW_W // 2, 195,
                             text=fact, font=("Arial", 12, "italic"),
                             fill="#88ccaa", width=900)
 
         # Nouvelles plantes débloquées
-        unlocked_now = engine.level_index  # niveau qu'on vient de finir
+        unlocked_now = engine.level_index
         new_unlocks = [d for d, data in DEFENDERS.items()
                        if data.get("unlock_level", 0) == unlocked_now + 1]
         if new_unlocks:
@@ -622,7 +601,6 @@ class ShopScreen:
                                     text=f"{DEFENDERS[d]['emoji']}  {DEFENDERS[d]['label']} — {DEFENDERS[d]['desc']}",
                                     font=("Arial", 11), fill=C_SUN)
 
-        # Bonus énergie
         canvas.create_text(WINDOW_W // 2, 320,
                             text="☀️ Bonus disponibles :",
                             font=("Arial", 13, "bold"), fill=C_SUN)
@@ -636,7 +614,6 @@ class ShopScreen:
             self._make_bonus_btn(canvas, WINDOW_W // 2 - 350 + i * 350,
                                   365, label, sun_gain, engine)
 
-        # Stats
         canvas.create_text(WINDOW_W // 2, 440,
                             text="📊 Statistiques :",
                             font=("Arial", 12, "bold"), fill=C_TEXT)
@@ -650,7 +627,6 @@ class ShopScreen:
             canvas.create_text(WINDOW_W // 2, 468 + j * 26,
                                 text=line, font=("Arial", 11), fill=C_TEXT_DIM)
 
-        # Boutons
         self._make_btn(canvas, WINDOW_W // 2 - 220, 610, "📖 Encyclopédie",
                         "#1a3a5a", lambda: EncyclopediaOverlay(self.root, canvas, engine, from_menu=True))
         self._make_btn(canvas, WINDOW_W // 2, 610, "➡️  Continuer",
@@ -672,6 +648,10 @@ class ShopScreen:
                             lambda e, ri=r: canvas.itemconfig(ri, fill="#1a3a1a"))
 
     def _apply_bonus(self, sun, label, engine):
+        # ← CORRECTION : chaque bonus n'est utilisable qu'une seule fois
+        if label in self._used:
+            return
+        self._used.add(label)
         if "Vie" in label:
             engine.lives = min(engine.lives + 1, 5)
         else:
@@ -696,9 +676,12 @@ class ShopScreen:
 
 class VictoryScreen:
     def __init__(self, root, engine):
+        self._active = True  # ← CORRECTION : contrôle l'animation confetti
+
         canvas = tk.Canvas(root, width=WINDOW_W, height=WINDOW_H,
                            bg="#0a1a0a", highlightthickness=0)
         canvas.pack()
+        canvas._active = self  # référence pour _clear_screen
 
         self._canvas = canvas
         self._confetti = [(random.randint(0, WINDOW_W), random.randint(-50, 0),
@@ -745,6 +728,8 @@ class VictoryScreen:
             canvas.tag_bind(item, "<Button-1>", lambda e: cmd())
 
     def _animate_confetti(self):
+        if not self._active:  # ← CORRECTION : stoppe quand on quitte l'écran
+            return
         self._canvas.delete("confetti")
         for i, (x, y, s, color) in enumerate(self._confetti):
             ny = (y + s) % (WINDOW_H + 60)
