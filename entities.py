@@ -1,11 +1,10 @@
 """
-Entités du jeu : Défenseurs (plantes éco) et Pollueurs (ennemis)
+Entités du jeu : Défenseurs (plantes éco) et Déchets (ennemis)
 """
 
 import time
 import random
 from constants import *
-
 
 
 class Defender:
@@ -30,13 +29,12 @@ class Defender:
 
         self.last_action_time = 0
         self.alive = True
-        self.slow_effect = False  # Reçoit un ralentissement ?
+        self.slow_effect = False
 
         # Position pixel centre
         self.px = GRID_X + col * CELL_W + CELL_W // 2
         self.py = GRID_Y + row * CELL_H + CELL_H // 2
 
-        # IDs canvas
         self._ids = []
 
     def can_act(self):
@@ -60,13 +58,11 @@ class Defender:
         self._ids = []
 
         x, y = self.px, self.py
-        # Fond coloré
         bg = self.color if not hover else "#ffffff"
         cid = canvas.create_oval(x-28, y-28, x+28, y+28,
                                   fill=bg, outline="#ffffff", width=2)
         self._ids.append(cid)
 
-        # Emoji texte
         cid = canvas.create_text(x, y - 4, text=self.emoji,
                                    font=("Arial", 20), fill="white")
         self._ids.append(cid)
@@ -95,7 +91,7 @@ class Defender:
 
 
 class Pollueur:
-    """Un pollueur qui avance sur une rangée."""
+    """Un déchet qui avance sur une rangée."""
 
     def __init__(self, ptype, row, engine):
         self.ptype = ptype
@@ -118,23 +114,21 @@ class Pollueur:
 
         self.alive = True
         self.reached_end = False
-        self.attacking = None        # Défenseur cible
+        self.attacking = None
         self.last_attack_time = 0
-        self.attack_rate = 1200      # ms entre attaques
-        self.slow_timer = 0          # Durée restante du slow (ms)
+        self.attack_rate = 1200
+        self.slow_timer = 0
         self._ids = []
-        self._wobble = 0             # Animation
+        self._wobble = 0
 
     def update(self, dt_ms, defenders):
         """Avance ou attaque selon la situation."""
-        # Slow effect
         if self.slow_timer > 0:
             self.slow_timer -= dt_ms
             self.speed = self.base_speed * 0.4
         else:
             self.speed = self.base_speed
 
-        # Cherche un défenseur devant soi sur la même rangée
         target = self._find_target(defenders)
 
         if target:
@@ -147,17 +141,15 @@ class Pollueur:
                     self.attacking = None
         else:
             self.attacking = None
-            # Avance vers la gauche
             self.px -= self.speed * dt_ms / 50.0
 
-        # Détecte si on atteint le bord gauche
         if self.px < GRID_X - CELL_W:
             self.reached_end = True
 
         self._wobble = (self._wobble + 5) % 360
 
     def _find_target(self, defenders):
-        """Cherche le premier défenseur sur la même rangée devant le pollueur."""
+        """Cherche le premier défenseur sur la même rangée devant le déchet."""
         candidates = [d for d in defenders
                       if d.alive and d.row == self.row and d.px < self.px]
         if not candidates:
@@ -184,19 +176,16 @@ class Pollueur:
         y = int(self.py)
         wobble_off = int(2 * __import__('math').sin(__import__('math').radians(self._wobble)))
 
-        # Corps
         cid = canvas.create_oval(x - 28, y - 28 + wobble_off,
                                    x + 28, y + 28 + wobble_off,
                                    fill=self.color, outline="#ff4444", width=2)
         self._ids.append(cid)
 
-        # Emoji
         cid = canvas.create_text(x, y - 4 + wobble_off,
                                    text=self.emoji,
                                    font=("Arial", 20), fill="white")
         self._ids.append(cid)
 
-        # Indicateur slow
         if self.slow_timer > 0:
             cid = canvas.create_text(x, y - 34 + wobble_off,
                                        text="❄️", font=("Arial", 12))
@@ -230,7 +219,7 @@ class Projectile:
     def __init__(self, x, y, direction, damage, emoji, color, target_row):
         self.x = float(x)
         self.y = float(y)
-        self.direction = direction    # 1 = droite, -1 = gauche, 0 = multiple
+        self.direction = direction
         self.speed = 8.0
         self.damage = damage
         self.emoji = emoji or "●"
@@ -245,7 +234,7 @@ class Projectile:
             self.alive = False
 
     def check_hit(self, pollueurs):
-        """Retourne le pollueur touché ou None."""
+        """Retourne le déchet touché ou None."""
         for p in pollueurs:
             if not p.alive:
                 continue
@@ -282,11 +271,11 @@ class SunToken:
     def __init__(self, x, y, value, canvas):
         self.x = x
         self.y = y
-        self.vy = -1.5        # Monte puis descend
+        self.vy = -1.5
         self.value = value
         self.canvas = canvas
         self.alive = True
-        self.lifetime = 8000   # ms avant disparition
+        self.lifetime = 8000
         self.born = time.time() * 1000
         self._ids = []
         self._phase = 0
@@ -295,7 +284,7 @@ class SunToken:
         self._phase += 3
         self.y += self.vy
         if self.vy < 0:
-            self.vy += 0.08   # Gravité légère
+            self.vy += 0.08
         elapsed = time.time() * 1000 - self.born
         if elapsed > self.lifetime:
             self.alive = False
@@ -368,6 +357,7 @@ class Explosion:
         r = int(self.radius * progress)
         alpha_colors = ["#ff6600", "#ff8800", "#ffaa00", "#ffcc44", "#ffee88"]
         color = alpha_colors[min(self.frame // 2, len(alpha_colors) - 1)]
+
         cid = canvas.create_oval(self.x - r, self.y - r,
                                    self.x + r, self.y + r,
                                    fill=color, outline="", stipple="gray50")
