@@ -32,7 +32,6 @@ class Defender:
         self.alive = True
         self.slow_effect = False
 
-        # Position pixel centre
         self.px = GRID_X + col * CELL_W + CELL_W // 2
         self.py = GRID_Y + row * CELL_H + CELL_H // 2
 
@@ -50,7 +49,6 @@ class Defender:
             self.alive = False
 
     def draw(self, canvas, hover=False):
-        """Dessine le défenseur sur le canvas."""
         for cid in self._ids:
             try:
                 canvas.delete(cid)
@@ -60,26 +58,39 @@ class Defender:
 
         x, y = self.px, self.py
         bg = self.color if not hover else "#ffffff"
-        cid = canvas.create_oval(x-28, y-28, x+28, y+28,
-                                  fill=bg, outline="#ffffff", width=2)
+
+        cid = canvas.create_oval(
+            x - 28, y - 28, x + 28, y + 28,
+            fill=bg, outline="#ffffff", width=2
+        )
         self._ids.append(cid)
 
-        cid = canvas.create_text(x, y - 4, text=self.emoji,
-                                   font=("Arial", 20), fill="white")
+        cid = canvas.create_text(
+            x, y - 4,
+            text=self.emoji,
+            font=("Arial", 20),
+            fill="white"
+        )
         self._ids.append(cid)
 
-        # Barre de vie
         bar_w = 50
         bar_h = 6
         bx = x - bar_w // 2
         by = y + 22
-        cid = canvas.create_rectangle(bx, by, bx + bar_w, by + bar_h,
-                                        fill="#440000", outline="")
+
+        cid = canvas.create_rectangle(
+            bx, by, bx + bar_w, by + bar_h,
+            fill="#440000", outline=""
+        )
         self._ids.append(cid)
+
         ratio = self.hp / self.max_hp
         fill_color = C_HP_ECO if ratio > 0.5 else ("#ffaa00" if ratio > 0.25 else "#ff2222")
-        cid = canvas.create_rectangle(bx, by, bx + int(bar_w * ratio), by + bar_h,
-                                        fill=fill_color, outline="")
+
+        cid = canvas.create_rectangle(
+            bx, by, bx + int(bar_w * ratio), by + bar_h,
+            fill=fill_color, outline=""
+        )
         self._ids.append(cid)
 
     def erase(self, canvas):
@@ -100,8 +111,8 @@ class Pollueur:
         self.engine = engine
         data = POLLUEURS[ptype]
 
-        self.hp = data["hp"]
-        self.max_hp = data["hp"]
+        self.hp = data["hp"] * 2
+        self.max_hp = data["hp"] * 2
         self.base_speed = data["speed"]
         self.speed = data["speed"]
         self.damage = data["damage"]
@@ -109,7 +120,6 @@ class Pollueur:
         self.emoji = data["emoji"]
         self.color = data["color"]
 
-        # Commence hors écran à droite
         self.px = float(WINDOW_W + 50)
         self.py = float(GRID_Y + row * CELL_H + CELL_H // 2)
 
@@ -121,9 +131,9 @@ class Pollueur:
         self.slow_timer = 0
         self._ids = []
         self._wobble = 0
+        self.hit_distance = 58
 
     def update(self, dt_ms, defenders):
-        """Avance ou attaque selon la situation."""
         if self.slow_timer > 0:
             self.slow_timer -= dt_ms
             self.speed = self.base_speed * 0.4
@@ -133,13 +143,19 @@ class Pollueur:
         target = self._find_target(defenders)
 
         if target:
-            self.attacking = target
-            now = time.time() * 1000
-            if now - self.last_attack_time >= self.attack_rate:
-                target.take_damage(self.damage)
-                self.last_attack_time = now
-                if not target.alive:
-                    self.attacking = None
+            distance = self.px - target.px
+
+            if distance <= self.hit_distance:
+                self.attacking = target
+                now = time.time() * 1000
+                if now - self.last_attack_time >= self.attack_rate:
+                    target.take_damage(self.damage)
+                    self.last_attack_time = now
+                    if not target.alive:
+                        self.attacking = None
+            else:
+                self.attacking = None
+                self.px -= self.speed * dt_ms / 50.0
         else:
             self.attacking = None
             self.px -= self.speed * dt_ms / 50.0
@@ -150,9 +166,10 @@ class Pollueur:
         self._wobble = (self._wobble + 5) % 360
 
     def _find_target(self, defenders):
-        """Cherche le premier défenseur sur la même rangée devant le déchet."""
-        candidates = [d for d in defenders
-                      if d.alive and d.row == self.row and d.px < self.px]
+        candidates = [
+            d for d in defenders
+            if d.alive and d.row == self.row and d.px < self.px
+        ]
         if not candidates:
             return None
         return max(candidates, key=lambda d: d.px)
@@ -177,32 +194,49 @@ class Pollueur:
         y = int(self.py)
         wobble_off = int(2 * math.sin(math.radians(self._wobble)))
 
-        cid = canvas.create_oval(x - 28, y - 28 + wobble_off,
-                                   x + 28, y + 28 + wobble_off,
-                                   fill=self.color, outline="#ff4444", width=2)
+        cid = canvas.create_oval(
+            x - 28, y - 28 + wobble_off,
+            x + 28, y + 28 + wobble_off,
+            fill=self.color, outline="#ff4444", width=2
+        )
         self._ids.append(cid)
 
-        cid = canvas.create_text(x, y - 4 + wobble_off,
-                                   text=self.emoji,
-                                   font=("Arial", 20), fill="white")
+        ajustements_x = {
+            "dechet": 18, "fumee": 18, "petrole": 1,
+            "boss": 0, "plastique": 18
+        }
+        offset_x = ajustements_x.get(self.ptype, 0)
+        offset_y = -4
+
+        cid = canvas.create_text(x + offset_x, y + offset_y + wobble_off,
+                                 text=self.emoji,
+                                 font=("Arial", 20), fill="white")
         self._ids.append(cid)
 
         if self.slow_timer > 0:
-            cid = canvas.create_text(x, y - 34 + wobble_off,
-                                       text="❄️", font=("Arial", 12))
+            cid = canvas.create_text(
+                x, y - 34 + wobble_off,
+                text="❄️",
+                font=("Arial", 12)
+            )
             self._ids.append(cid)
 
-        # Barre de vie
         bar_w = 50
         bar_h = 5
         bx = x - bar_w // 2
         by = y + 22 + wobble_off
-        cid = canvas.create_rectangle(bx, by, bx + bar_w, by + bar_h,
-                                        fill=C_HP_BAR_BG, outline="")
+
+        cid = canvas.create_rectangle(
+            bx, by, bx + bar_w, by + bar_h,
+            fill=C_HP_BAR_BG, outline=""
+        )
         self._ids.append(cid)
+
         ratio = self.hp / self.max_hp
-        cid = canvas.create_rectangle(bx, by, bx + int(bar_w * ratio), by + bar_h,
-                                        fill=C_HP_BAR, outline="")
+        cid = canvas.create_rectangle(
+            bx, by, bx + int(bar_w * ratio), by + bar_h,
+            fill=C_HP_BAR, outline=""
+        )
         self._ids.append(cid)
 
     def erase(self, canvas):
@@ -235,7 +269,6 @@ class Projectile:
             self.alive = False
 
     def check_hit(self, pollueurs):
-        """Retourne le déchet touché ou None."""
         for p in pollueurs:
             if not p.alive:
                 continue
@@ -252,9 +285,12 @@ class Projectile:
                 pass
         self._ids = []
 
-        cid = canvas.create_text(int(self.x), int(self.y),
-                                   text=self.emoji,
-                                   font=("Arial", 14), fill=self.color)
+        cid = canvas.create_text(
+            int(self.x), int(self.y),
+            text=self.emoji,
+            font=("Arial", 14),
+            fill=self.color
+        )
         self._ids.append(cid)
 
     def erase(self, canvas):
@@ -301,19 +337,27 @@ class SunToken:
                 pass
         self._ids = []
 
+
         pulse = int(3 * math.sin(math.radians(self._phase)))
         r = 20 + pulse
 
         cid = canvas.create_oval(self.x - r, self.y - r,
-                                   self.x + r, self.y + r,
-                                   fill="#ffd700", outline="#ffaa00", width=2)
+                                 self.x + r, self.y + r,
+                                 fill="#ffd700", outline="#ffaa00", width=2)
         self._ids.append(cid)
-        cid = canvas.create_text(self.x, self.y,
-                                   text="☀️", font=("Arial", 18))
+
+        # 2. L'émoji Soleil (On force un gros décalage pour tester)
+        offset_x = 16  # 👈 Mets 30 pour le test ! Ça va le pousser très fort à droite.
+        offset_y = -2
+
+        cid = canvas.create_text(self.x + offset_x, self.y + offset_y,
+                                 text="☀️", font=("Arial", 18))
         self._ids.append(cid)
+
+        # 3. Le texte de la valeur (+25)
         cid = canvas.create_text(self.x, self.y + 14,
-                                   text=f"+{self.value}",
-                                   font=("Arial", 8, "bold"), fill="#442200")
+                                 text=f"+{self.value}",
+                                 font=("Arial", 8, "bold"), fill="#442200")
         self._ids.append(cid)
 
     def erase(self, canvas):
@@ -350,6 +394,7 @@ class Explosion:
             except Exception:
                 pass
         self._ids = []
+
         if not self.alive:
             return
 
@@ -358,12 +403,18 @@ class Explosion:
         alpha_colors = ["#ff6600", "#ff8800", "#ffaa00", "#ffcc44", "#ffee88"]
         color = alpha_colors[min(self.frame // 2, len(alpha_colors) - 1)]
 
-        cid = canvas.create_oval(self.x - r, self.y - r,
-                                   self.x + r, self.y + r,
-                                   fill=color, outline="", stipple="gray50")
+        cid = canvas.create_oval(
+            self.x - r, self.y - r,
+            self.x + r, self.y + r,
+            fill=color, outline="", stipple="gray50"
+        )
         self._ids.append(cid)
-        cid = canvas.create_text(self.x, self.y, text="💥",
-                                   font=("Arial", max(8, int(24 * progress))))
+
+        cid = canvas.create_text(
+            self.x, self.y,
+            text="💥",
+            font=("Arial", max(8, int(24 * progress)))
+        )
         self._ids.append(cid)
 
     def erase(self, canvas):

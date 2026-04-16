@@ -2,30 +2,32 @@
 Constantes globales du jeu Plantes vs Déchets
 """
 
-# ── Fenêtre ────────────────────────────────────────────────────
 WINDOW_W = 1200
 WINDOW_H = 700
 
-# ── Grille de jeu ──────────────────────────────────────────────
 GRID_COLS = 9
 GRID_ROWS = 5
 CELL_W = 100
 CELL_H = 90
-GRID_X = 15           # Petit décalage gauche
-GRID_Y = 140          # Décalage haut (barre défenseurs + HUD)
+
+GARDEN_X = 20
+GARDEN_W = 176
+GRID_X = 212
+GRID_Y = 140
+GARDEN_Y = GRID_Y + 12
+GARDEN_H = GRID_ROWS * CELL_H - 24
+GARDEN_HP_MAX = 500
+
 LANE_Y_OFFSETS = [GRID_Y + r * CELL_H + CELL_H // 2 for r in range(GRID_ROWS)]
 
-# ── Timing (ms) ────────────────────────────────────────────────
 TICK_MS = 50
 WAVE_INTERVAL = 30000
 SPAWN_INTERVAL = 4000
 SUN_SPAWN_INTERVAL = 7000
 
-# ── Ressources ─────────────────────────────────────────────────
 INITIAL_SUN = 150
 SUN_VALUE = 25
 
-# ── Couleurs ───────────────────────────────────────────────────
 C_BG           = "#0d1f0d"
 C_GRID_EVEN    = "#1a3a1a"
 C_GRID_ODD     = "#1f4020"
@@ -43,16 +45,15 @@ C_VICTORY      = "#00ff88"
 C_DEFEAT       = "#ff2244"
 C_PANEL_BG     = "#0a1a0a"
 C_PANEL_BORDER = "#2a5a2a"
-C_ECO_MSG      = "#ffdd44"   # Couleur messages écologiques
+C_ECO_MSG      = "#ffdd44"
 
-# ── Déchets (ennemis) ──────────────────────────────────────────
 POLLUEURS = {
     "plastique": {
         "label": "🛢️ Sac Plastique",
         "emoji": "🛢️",
-        "hp": 100,
-        "speed": 0.4,
-        "damage": 10,
+        "hp": 200,
+        "speed": 1.4,
+        "damage": 30,
         "reward": 10,
         "color": "#888888",
         "desc": "Ennemi basique, avance lentement",
@@ -62,9 +63,9 @@ POLLUEURS = {
     "dechet": {
         "label": "🗑️ Ordures",
         "emoji": "🗑️",
-        "hp": 180,
-        "speed": 0.3,
-        "damage": 15,
+        "hp": 300,
+        "speed": 1.3,
+        "damage": 35,
         "reward": 15,
         "color": "#995500",
         "desc": "Résistant, se déplace lentement",
@@ -74,9 +75,9 @@ POLLUEURS = {
     "fumee": {
         "label": "🌫️ Nuage Toxique",
         "emoji": "🌫️",
-        "hp": 80,
-        "speed": 0.7,
-        "damage": 20,
+        "hp": 120,
+        "speed": 1.7,
+        "damage": 40,
         "reward": 20,
         "color": "#666699",
         "desc": "Rapide mais fragile",
@@ -86,9 +87,9 @@ POLLUEURS = {
     "petrole": {
         "label": "🛞 Baril de Pétrole",
         "emoji": "🛞",
-        "hp": 350,
-        "speed": 0.2,
-        "damage": 30,
+        "hp": 500,
+        "speed": 0.9,
+        "damage": 50,
         "reward": 35,
         "color": "#222222",
         "desc": "Très résistant, lent",
@@ -98,9 +99,9 @@ POLLUEURS = {
     "acide": {
         "label": "☣️ Déchet Chimique",
         "emoji": "☣️",
-        "hp": 120,
-        "speed": 0.6,
-        "damage": 25,
+        "hp": 180,
+        "speed": 1.2,
+        "damage": 45,
         "reward": 25,
         "color": "#88bb00",
         "desc": "Attaque toute la rangée",
@@ -110,9 +111,9 @@ POLLUEURS = {
     "boss": {
         "label": "💀 Méga-Déchet",
         "emoji": "💀",
-        "hp": 800,
-        "speed": 0.15,
-        "damage": 50,
+        "hp": 1000,
+        "speed": 0.8,
+        "damage": 80,
         "reward": 100,
         "color": "#cc0000",
         "desc": "Boss de fin de niveau !",
@@ -121,14 +122,13 @@ POLLUEURS = {
     },
 }
 
-# ── Défenseurs (plantes) ───────────────────────────────────────
 DEFENDERS = {
     "tournesol": {
         "label": "🌻 Tournesol",
         "emoji": "🌻",
         "cost": 50,
         "hp": 80,
-        "cooldown": 500,
+        "cooldown": 9000,
         "color": "#ffcc00",
         "action": "sun",
         "action_val": 25,
@@ -245,7 +245,6 @@ DEFENDERS = {
     },
 }
 
-# ── Niveaux ────────────────────────────────────────────────────
 LEVELS = [
     {
         "name": "Niveau 1 — La Forêt Menacée 🌲",
@@ -279,7 +278,6 @@ LEVELS = [
     },
 ]
 
-# ── Messages d'ambiance ─────────────────────────────────────────
 WAVE_MESSAGES = [
     "🚨 Nouvelle vague de déchets !",
     "⚠️ Les déchets attaquent !",
