@@ -7,8 +7,7 @@ Lancement : python main.py
 """
 
 import tkinter as tk
-from engine import GameEngine
-from screens import MenuScreen
+from core.engine import GameEngine
 
 
 def main():

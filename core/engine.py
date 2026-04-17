@@ -6,7 +6,7 @@ Gère la boucle de jeu, la logique, les vagues, le score.
 import time
 import random
 import math
-from constants import *
+from core.constants import *
 from entities import Defender, Pollueur, Projectile, SunToken, Explosion, SlowPuddle
 
 
@@ -64,14 +64,14 @@ class GameEngine:
         self.state = "menu"
         self._stop_loop()
         self._clear_screen()
-        from screens import MenuScreen
+        from ui.screens import MenuScreen
         MenuScreen(self.root, self)
 
     def show_shop(self):
         self.state = "shop"
         self._stop_loop()
         self._clear_screen()
-        from screens import ShopScreen
+        from ui.screens import ShopScreen
         ShopScreen(self.root, self)
 
     def start_game(self, level_index=0):
@@ -190,7 +190,7 @@ class GameEngine:
             self.state = "shop"
             self._stop_loop()
             self._clear_screen()
-            from screens import ShopScreen
+            from ui.screens import ShopScreen
             ShopScreen(self.root, self)
         else:
             self._show_victory()
@@ -492,7 +492,7 @@ class GameEngine:
                 ex.draw(self.canvas)
 
     def _build_game_ui(self):
-        from screens import GameScreen
+        from ui.screens import GameScreen
         self.game_screen = GameScreen(self.root, self)
         self.canvas = self.game_screen.canvas
 
@@ -566,7 +566,7 @@ class GameEngine:
         self._stop_loop()
         self.high_score = max(self.high_score, self.score)
         self._clear_screen()
-        from screens import VictoryScreen
+        from ui.screens import VictoryScreen
         VictoryScreen(self.root, self)
 
     def _show_defeat(self):
@@ -574,7 +574,7 @@ class GameEngine:
         self._stop_loop()
         self.high_score = max(self.high_score, self.score)
         self._clear_screen()
-        from screens import DefeatScreen
+        from ui.screens import DefeatScreen
         DefeatScreen(self.root, self)
 
     def toggle_pause(self):
