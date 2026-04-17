@@ -183,7 +183,8 @@ class GameEngine:
 
     def _on_level_complete(self):
         self.high_score = max(self.high_score, self.score)
-        self.high_level = max(self.high_level, self.level_index)
+        # high_level = nombre de niveaux complétés (finir niveau 0 → high_level=1, finir niveau 1 → high_level=2)
+        self.high_level = max(self.high_level, self.level_index + 1)
         if self.level_index + 1 < len(LEVELS):
             self.state = "shop"
             self._stop_loop()
@@ -191,7 +192,6 @@ class GameEngine:
             from screens import ShopScreen
             ShopScreen(self.root, self)
         else:
-            self.high_level = max(self.high_level, self.level_index)
             self._show_victory()
 
     def _update_sun_spawn(self, now):
@@ -379,6 +379,7 @@ class GameEngine:
         d = Defender(dtype, row, col, self.canvas)
         self.grid[row][col] = d
         self.defenders.append(d)
+        self.selected_defender = None
         self._update_hud()
 
     def collect_sun(self, mx, my):
