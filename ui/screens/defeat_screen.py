@@ -38,9 +38,7 @@ class DefeatScreen:
                             text=fact, font=("Arial", 11, "italic"),
                             fill="#88ccaa", width=900)
 
-        self._make_btn(canvas, WINDOW_W // 2 - 180, 575, "🔄 Réessayer",
-                        "#6a2a2a", lambda: engine.start_game(engine.level_index))
-        self._make_btn(canvas, WINDOW_W // 2 + 180, 575, "🏠 Menu",
+        self._make_btn(canvas, WINDOW_W // 2, 575, "🏠 Menu",
                         "#4a2a1a", engine.show_menu)
 
     def _make_btn(self, canvas, x, y, text, color, cmd):

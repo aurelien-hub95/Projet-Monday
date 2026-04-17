@@ -986,8 +986,14 @@ class GameScreen:
             text_col = C_TEXT if affordable else "#555555"
             cost_col = C_SUN if affordable else "#886600"
 
-            c.create_text(x + 20, y + h // 2 - 5, text=data["emoji"],
-                          font=("Arial", 20), tags=("defender_bar", card_tag))
+            # Emoji centré dans la zone gauche de la carte (x à x+32)
+            emoji_x = x + 16
+            c.create_text(emoji_x, y + h // 2 - 5,
+                          text=data["emoji"],
+                          font=("Arial", 20),
+                          anchor="center",
+                          tags=("defender_bar", card_tag))
+
             short = data["label"].split(" ", 1)[-1]
             c.create_text(x + 34, y + 12, text=short, font=("Arial", 7, "bold"),
                           fill=text_col, anchor="w", tags=("defender_bar", card_tag))
