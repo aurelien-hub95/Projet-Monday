@@ -5,7 +5,6 @@ from core.constants import *
 
 
 class Defender:
-    """Un défenseur placé sur la grille."""
 
     def __init__(self, dtype, row, col, canvas):
         self.dtype = dtype
@@ -34,10 +33,15 @@ class Defender:
         self._ids = []
 
     def can_act(self):
+        if self.dtype == "champignon":
+            return not getattr(self, "exploded", False)
         return (time.time() * 1000 - self.last_action_time) >= self.cooldown
 
     def mark_acted(self):
         self.last_action_time = time.time() * 1000
+        if self.dtype == "champignon":
+            self.exploded = True
+            self.alive = False
 
     def take_damage(self, dmg):
         self.hp = max(0, self.hp - dmg)

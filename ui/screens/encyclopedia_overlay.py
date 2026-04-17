@@ -5,10 +5,7 @@ from core.constants import *
 
 
 class EncyclopediaOverlay:
-    """
-    Overlay encyclopédie : affiche défenseurs et ennemis.
-    Les entrées se débloquent selon le niveau atteint (engine.high_level).
-    """
+
 
     def __init__(self, root, canvas, engine, from_menu=False):
         self.root = root
@@ -80,7 +77,7 @@ class EncyclopediaOverlay:
                                       emoji=data["emoji"],
                                       name=data["label"],
                                       desc=data.get("lore", data["desc"]),
-                                      extra=f"Coût : {data['cost']} ☀️  |  HP : {data['hp']}",
+                                      extra=self._build_defender_extra(data),
                                       locked=locked,
                                       color="#1a3a1a",
                                       border="#2a6a2a")
@@ -129,7 +126,29 @@ class EncyclopediaOverlay:
                            font=("Arial", 9, "italic"), fill=C_TEXT_DIM, anchor="w")
         return y + h + 8
 
-    def _switch_tab(self, tab):
+    def _build_defender_extra(self, data):
+        parts = [
+            f"Coût : {data['cost']} ☀️",
+            f"HP : {data['hp']}",
+        ]
+        action = data.get("action")
+        val = data.get("action_val", 0)
+        cd = data.get("cooldown", 0) / 1000
+
+        if action == "sun":
+            parts.append(f"Production : +{val} ☀️ / {cd:.1f}s")
+        elif action in ("shoot", "shoot_multi"):
+            parts.append(f"Dégâts : {val}  |  Cadence : {cd:.1f}s")
+        elif action == "explode":
+            parts.append(f"Dégâts explosion : {val}  |  Portée : {data['range']}px")
+        elif action == "slow":
+            parts.append(f"Ralentissement : {int(val * 100)}%  |  Durée : 3s")
+        elif action == "block":
+            parts.append("Bloque les ennemis — pas de dégâts")
+
+        return "  |  ".join(parts)
+
+    def _switch_tab(self, tab):  # ← déjà existant, juste pour repère
         self._tab = tab
         self._draw()
 
@@ -137,7 +156,4 @@ class EncyclopediaOverlay:
         self._frame.destroy()
 
 
-# ══════════════════════════════════════════════════════════════
-#  ÉCRAN DE JEU
-# ══════════════════════════════════════════════════════════════
 

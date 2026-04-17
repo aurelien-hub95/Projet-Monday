@@ -1,6 +1,3 @@
-"""
-Constantes globales du jeu Plantes vs Déchets
-"""
 
 WINDOW_W = 1200
 WINDOW_H = 700

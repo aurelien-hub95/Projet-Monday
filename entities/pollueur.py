@@ -5,7 +5,6 @@ from core.constants import *
 
 
 class Pollueur:
-    """Un déchet qui avance sur une rangée."""
 
     def __init__(self, ptype, row, engine):
         self.ptype = ptype

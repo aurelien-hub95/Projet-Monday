@@ -21,7 +21,7 @@ class GameEngine:
         self.wave_index = 0
         self.sun = INITIAL_SUN
         self.score = 0
-        self.lives = 5
+        # Plus de self.lives — supprimé complètement
         self.garden_max_hp = GARDEN_HP_MAX
         self.garden_hp = GARDEN_HP_MAX
         self.high_score = 0
@@ -75,13 +75,20 @@ class GameEngine:
         ShopScreen(self.root, self)
 
     def start_game(self, level_index=0):
+        # Réinitialisation complète seulement si on recommence depuis le début (level 0)
+        # ou si c'est le tout premier lancement
+        is_fresh_start = (level_index == 0)
+
         self.level_index = level_index
         self.wave_index = 0
         self.sun = INITIAL_SUN + LEVELS[level_index]["sun_bonus"]
         self.score = 0
-        self.lives = 5
         self.garden_max_hp = GARDEN_HP_MAX
-        self.garden_hp = self.garden_max_hp
+
+        # Les PV de la base ne se réinitialisent qu'au vrai restart (level 0)
+        if is_fresh_start:
+            self.garden_hp = self.garden_max_hp
+
         self.defenders.clear()
         self.pollueurs.clear()
         self.projectiles.clear()
@@ -184,7 +191,6 @@ class GameEngine:
 
     def _on_level_complete(self):
         self.high_score = max(self.high_score, self.score)
-        # high_level = nombre de niveaux complétés (finir niveau 0 → high_level=1, finir niveau 1 → high_level=2)
         self.high_level = max(self.high_level, self.level_index + 1)
         if self.level_index + 1 < len(LEVELS):
             self.state = "shop"
@@ -225,14 +231,14 @@ class GameEngine:
     def _defender_explode_auto(self, d):
         if not d.can_act():
             return
-        # Déclenche si un ennemi s'approche à portée (rangée actuelle ou adjacente)
         nearby = [
             p for p in self.pollueurs
-            if p.alive and abs(p.row - d.row) <= 1 and math.hypot(p.px - d.px, p.py - d.py) <= d.range * 1.5
+            if p.alive
+               and abs(p.row - d.row) <= 1
+               and abs(p.px - d.px) <= CELL_W
         ]
         if not nearby:
             return
-        # Explose et endommage tous les ennemis dans le rayon (toutes rangées)
         for p in self.pollueurs:
             if not p.alive:
                 continue
@@ -241,7 +247,7 @@ class GameEngine:
                 if not p.alive:
                     self._on_pollueur_killed(p)
         self.explosions.append(Explosion(d.px, d.py, d.range, self.canvas))
-        d.mark_acted()  # Reste en vie — peut exploser à nouveau après cooldown
+        d.mark_acted()
 
     def _defender_slow_auto(self, d):
         if not d.can_act():
@@ -254,7 +260,6 @@ class GameEngine:
         if slowed:
             self.projectiles.append(Projectile(d.px + 30, d.py, 1, 0, "💧", "#0099cc", d.row))
             d.mark_acted()
-            # Dépose une flaque persistante sur la rangée qui ralentit en continu
             self._spawn_slow_puddle(d.px, d.py, d.row)
 
     def _spawn_slow_puddle(self, x, y, row):
@@ -269,7 +274,6 @@ class GameEngine:
             return
 
         if d.action == "shoot_multi":
-            # Ruche : tire sur toutes les rangées où il y a des ennemis (rangée propre + ±1 et ±2)
             fired = False
             rows_to_check = list(range(max(0, d.row - 2), min(GRID_ROWS, d.row + 3)))
             for nr in rows_to_check:
@@ -292,7 +296,6 @@ class GameEngine:
                 d.mark_acted()
             return
 
-        # Tir simple (chêne, cactus)
         targets_in_row = [p for p in self.pollueurs if p.alive and p.row == d.row and p.px > d.px]
         if not targets_in_row:
             return
@@ -337,11 +340,9 @@ class GameEngine:
         for puddle in self.slow_puddles:
             if puddle.alive:
                 puddle.update(dt)
-                # Ralentit tout ennemi qui traverse la flaque
                 for p in self.pollueurs:
                     if p.alive and p.row == puddle.row and abs(p.px - puddle.x) < puddle.radius:
                         p.apply_slow(1500)
-        # Nettoyage
         for puddle in list(self.slow_puddles):
             if not puddle.alive:
                 puddle.erase(self.canvas)
@@ -358,8 +359,7 @@ class GameEngine:
                 if p.reached_end:
                     damage = max(25, p.damage * 4)
                     self.garden_hp = max(0, self.garden_hp - damage)
-                    step = self.garden_max_hp / 5
-                    self.lives = max(0, math.ceil(self.garden_hp / step))
+                    # Plus de recalcul de self.lives — supprimé
                     self._show_message(
                         f"🏡 Jardin touché ! -{damage}  |  {int(self.garden_hp)}/{self.garden_max_hp}",
                         "#ff7744",
@@ -399,7 +399,8 @@ class GameEngine:
         self.stats["pollueurs_elimines"] += 1
 
     def _check_win_lose(self):
-        if self.garden_hp <= 0 or self.lives <= 0:
+        # Défaite uniquement sur les PV de la base — plus de condition sur les vies
+        if self.garden_hp <= 0:
             self._show_defeat()
 
     def place_defender(self, row, col):
@@ -470,7 +471,6 @@ class GameEngine:
     def _draw_all(self):
         if not self.canvas:
             return
-        # Flaques dessinées en premier (sous les entités)
         if hasattr(self, 'slow_puddles'):
             for puddle in self.slow_puddles:
                 if puddle.alive:

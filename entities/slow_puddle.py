@@ -5,7 +5,6 @@ from core.constants import *
 
 
 class SlowPuddle:
-    """Flaque de ralentissement déposée par l'Algue Marine. Persiste 6 secondes."""
 
     def __init__(self, x, y, row, canvas):
         self.x = x

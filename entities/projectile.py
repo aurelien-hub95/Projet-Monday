@@ -5,7 +5,6 @@ from core.constants import *
 
 
 class Projectile:
-    """Un projectile tiré par un défenseur."""
 
     def __init__(self, x, y, direction, damage, emoji, color, target_row):
         self.x = float(x)

@@ -5,7 +5,6 @@ from core.constants import *
 
 
 class Explosion:
-    """Animation d'explosion temporaire."""
 
     def __init__(self, x, y, radius, canvas):
         self.x = x

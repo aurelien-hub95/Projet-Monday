@@ -5,7 +5,6 @@ from core.constants import *
 
 
 class SunToken:
-    """Un jeton soleil/énergie cliquable."""
 
     def __init__(self, x, y, value, canvas):
         self.x = x

@@ -6,12 +6,12 @@ from core.constants import *
 
 class VictoryScreen:
     def __init__(self, root, engine):
-        self._active = True  # ← CORRECTION : contrôle l'animation confetti
+        self._active = True
 
         canvas = tk.Canvas(root, width=WINDOW_W, height=WINDOW_H,
                            bg="#0a1a0a", highlightthickness=0)
         canvas.pack()
-        canvas._active = self  # référence pour _clear_screen
+        canvas._active = self
 
         self._canvas = canvas
         self._confetti = [(random.randint(0, WINDOW_W), random.randint(-50, 0),
