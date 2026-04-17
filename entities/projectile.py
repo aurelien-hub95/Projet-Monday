@@ -45,12 +45,19 @@ class Projectile:
         self.parabolic  = parabolic
 
         if parabolic and target_x is not None:
-            # Temps estimé pour atteindre la cible
             dx = abs(target_x - x)
             t_total = dx / self.speed
-            # vy0 tel que le sommet de la parabole soit à mi-chemin
-            # Au sommet : vy = 0  =>  vy0 + g * (t_total/2) = 0
-            self.vy = -(self.GRAVITY * t_total) / 2.0
+            vy_unclamped = -(self.GRAVITY * t_total) / 2.0
+
+            # Apogée = y + vy² / (2*g) — on limite pour ne pas dépasser le haut de la case
+            apex_y = self.y + (vy_unclamped ** 2) / (2 * self.GRAVITY)
+            min_y = GRID_TOP  # ou la constante qui représente le haut de ta grille
+
+            if apex_y < min_y:
+                # vy max autorisé pour rester dans la grille
+                self.vy = -math.sqrt(2 * self.GRAVITY * (self.y - min_y))
+            else:
+                self.vy = vy_unclamped
         else:
             self.vy = 0.0
 
