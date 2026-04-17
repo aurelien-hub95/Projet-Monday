@@ -233,7 +233,7 @@ DEFENDERS = {
         "emoji": "☀️",
         "cost": 150,
         "hp": 90,
-        "cooldown": 400,
+        "cooldown": 7000,
         "color": "#ffdd00",
         "action": "sun",
         "action_val": 50,

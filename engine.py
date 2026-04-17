@@ -7,7 +7,7 @@ import time
 import random
 import math
 from constants import *
-from entities import Defender, Pollueur, Projectile, SunToken, Explosion
+from entities import Defender, Pollueur, Projectile, SunToken, Explosion, SlowPuddle
 
 
 class GameEngine:
@@ -129,6 +129,7 @@ class GameEngine:
         self._update_projectiles(dt)
         self._update_sun_tokens(dt)
         self._update_explosions()
+        self._update_slow_puddles(dt)
         self._cleanup()
         self._check_win_lose()
         self._draw_all()
@@ -224,9 +225,14 @@ class GameEngine:
     def _defender_explode_auto(self, d):
         if not d.can_act():
             return
-        nearby = [p for p in self.pollueurs if p.alive and p.row == d.row and 0 < d.px - p.px < d.range * 1.5]
+        # Déclenche si un ennemi s'approche à portée (rangée actuelle ou adjacente)
+        nearby = [
+            p for p in self.pollueurs
+            if p.alive and abs(p.row - d.row) <= 1 and math.hypot(p.px - d.px, p.py - d.py) <= d.range * 1.5
+        ]
         if not nearby:
             return
+        # Explose et endommage tous les ennemis dans le rayon (toutes rangées)
         for p in self.pollueurs:
             if not p.alive:
                 continue
@@ -235,8 +241,7 @@ class GameEngine:
                 if not p.alive:
                     self._on_pollueur_killed(p)
         self.explosions.append(Explosion(d.px, d.py, d.range, self.canvas))
-        d.alive = False
-        d.mark_acted()
+        d.mark_acted()  # Reste en vie — peut exploser à nouveau après cooldown
 
     def _defender_slow_auto(self, d):
         if not d.can_act():
@@ -249,14 +254,48 @@ class GameEngine:
         if slowed:
             self.projectiles.append(Projectile(d.px + 30, d.py, 1, 0, "💧", "#0099cc", d.row))
             d.mark_acted()
+            # Dépose une flaque persistante sur la rangée qui ralentit en continu
+            self._spawn_slow_puddle(d.px, d.py, d.row)
+
+    def _spawn_slow_puddle(self, x, y, row):
+        """Crée une flaque de ralentissement qui persiste 6 secondes sur la rangée."""
+        puddle = SlowPuddle(x, y, row, self.canvas)
+        if not hasattr(self, 'slow_puddles'):
+            self.slow_puddles = []
+        self.slow_puddles.append(puddle)
 
     def _defender_shoot(self, d):
         if not d.can_act():
             return
+
+        if d.action == "shoot_multi":
+            # Ruche : tire sur toutes les rangées où il y a des ennemis (rangée propre + ±1 et ±2)
+            fired = False
+            rows_to_check = list(range(max(0, d.row - 2), min(GRID_ROWS, d.row + 3)))
+            for nr in rows_to_check:
+                targets = [p for p in self.pollueurs if p.alive and p.row == nr and p.px > d.px]
+                if not targets:
+                    continue
+                dmg = d.action_val if nr == d.row else d.action_val // 2
+                proj = Projectile(
+                    x=d.px + 30,
+                    y=GRID_Y + nr * CELL_H + CELL_H // 2,
+                    direction=1,
+                    damage=dmg,
+                    emoji=d.projectile_emoji,
+                    color=d.color,
+                    target_row=nr
+                )
+                self.projectiles.append(proj)
+                fired = True
+            if fired:
+                d.mark_acted()
+            return
+
+        # Tir simple (chêne, cactus)
         targets_in_row = [p for p in self.pollueurs if p.alive and p.row == d.row and p.px > d.px]
         if not targets_in_row:
             return
-
         d.mark_acted()
         proj = Projectile(
             x=d.px + 30,
@@ -268,21 +307,6 @@ class GameEngine:
             target_row=d.row
         )
         self.projectiles.append(proj)
-
-        if d.action == "shoot_multi":
-            for dr in [-1, 1]:
-                nr = d.row + dr
-                if 0 <= nr < GRID_ROWS:
-                    proj2 = Projectile(
-                        x=d.px + 30,
-                        y=GRID_Y + nr * CELL_H + CELL_H // 2,
-                        direction=1,
-                        damage=d.action_val // 2,
-                        emoji=d.projectile_emoji,
-                        color=d.color,
-                        target_row=nr
-                    )
-                    self.projectiles.append(proj2)
 
     def _update_pollueurs(self, dt):
         for p in self.pollueurs:
@@ -306,6 +330,22 @@ class GameEngine:
         for t in self.sun_tokens:
             if t.alive:
                 t.update(dt)
+
+    def _update_slow_puddles(self, dt):
+        if not hasattr(self, 'slow_puddles'):
+            self.slow_puddles = []
+        for puddle in self.slow_puddles:
+            if puddle.alive:
+                puddle.update(dt)
+                # Ralentit tout ennemi qui traverse la flaque
+                for p in self.pollueurs:
+                    if p.alive and p.row == puddle.row and abs(p.px - puddle.x) < puddle.radius:
+                        p.apply_slow(1500)
+        # Nettoyage
+        for puddle in list(self.slow_puddles):
+            if not puddle.alive:
+                puddle.erase(self.canvas)
+                self.slow_puddles.remove(puddle)
 
     def _update_explosions(self):
         for ex in self.explosions:
@@ -430,6 +470,11 @@ class GameEngine:
     def _draw_all(self):
         if not self.canvas:
             return
+        # Flaques dessinées en premier (sous les entités)
+        if hasattr(self, 'slow_puddles'):
+            for puddle in self.slow_puddles:
+                if puddle.alive:
+                    puddle.draw(self.canvas)
         for d in self.defenders:
             if d.alive:
                 d.draw(self.canvas)
