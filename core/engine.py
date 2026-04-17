@@ -21,7 +21,6 @@ class GameEngine:
         self.wave_index = 0
         self.sun = INITIAL_SUN
         self.score = 0
-        # Plus de self.lives — supprimé complètement
         self.garden_max_hp = GARDEN_HP_MAX
         self.garden_hp = GARDEN_HP_MAX
         self.high_score = 0
@@ -75,8 +74,6 @@ class GameEngine:
         ShopScreen(self.root, self)
 
     def start_game(self, level_index=0):
-        # Réinitialisation complète seulement si on recommence depuis le début (level 0)
-        # ou si c'est le tout premier lancement
         is_fresh_start = (level_index == 0)
 
         self.level_index = level_index
@@ -85,7 +82,6 @@ class GameEngine:
         self.score = 0
         self.garden_max_hp = GARDEN_HP_MAX
 
-        # Les PV de la base ne se réinitialisent qu'au vrai restart (level 0)
         if is_fresh_start:
             self.garden_hp = self.garden_max_hp
 
@@ -234,8 +230,8 @@ class GameEngine:
         nearby = [
             p for p in self.pollueurs
             if p.alive
-               and abs(p.row - d.row) <= 1
-               and abs(p.px - d.px) <= CELL_W
+            and abs(p.row - d.row) <= 1
+            and abs(p.px - d.px) <= CELL_W
         ]
         if not nearby:
             return
@@ -263,7 +259,6 @@ class GameEngine:
             self._spawn_slow_puddle(d.px, d.py, d.row)
 
     def _spawn_slow_puddle(self, x, y, row):
-        """Crée une flaque de ralentissement qui persiste 6 secondes sur la rangée."""
         puddle = SlowPuddle(x, y, row, self.canvas)
         if not hasattr(self, 'slow_puddles'):
             self.slow_puddles = []
@@ -296,19 +291,39 @@ class GameEngine:
                 d.mark_acted()
             return
 
-        targets_in_row = [p for p in self.pollueurs if p.alive and p.row == d.row and p.px > d.px]
+        targets_in_row = [p for p in self.pollueurs
+                          if p.alive and p.row == d.row and p.px > d.px]
         if not targets_in_row:
             return
         d.mark_acted()
-        proj = Projectile(
-            x=d.px + 30,
-            y=d.py,
-            direction=1,
-            damage=d.action_val,
-            emoji=d.projectile_emoji,
-            color=d.color,
-            target_row=d.row
-        )
+
+        # ── Chêne : trajectoire parabolique (gland soumis à la gravité) ──
+        # Physique : vy0 = -g * (dx/vx) / 2  pour que l'apogée soit à mi-chemin
+        if d.dtype == "chene":
+            nearest = min(targets_in_row, key=lambda p: p.px)
+            proj = Projectile(
+                x=d.px + 30,
+                y=d.py,
+                direction=1,
+                damage=d.action_val,
+                emoji=d.projectile_emoji,
+                color=d.color,
+                target_row=d.row,
+                parabolic=True,
+                target_x=nearest.px
+            )
+        else:
+            # Autres plantes : tir linéaire classique
+            proj = Projectile(
+                x=d.px + 30,
+                y=d.py,
+                direction=1,
+                damage=d.action_val,
+                emoji=d.projectile_emoji,
+                color=d.color,
+                target_row=d.row
+            )
+
         self.projectiles.append(proj)
 
     def _update_pollueurs(self, dt):
@@ -359,7 +374,6 @@ class GameEngine:
                 if p.reached_end:
                     damage = max(25, p.damage * 4)
                     self.garden_hp = max(0, self.garden_hp - damage)
-                    # Plus de recalcul de self.lives — supprimé
                     self._show_message(
                         f"🏡 Jardin touché ! -{damage}  |  {int(self.garden_hp)}/{self.garden_max_hp}",
                         "#ff7744",
@@ -399,7 +413,6 @@ class GameEngine:
         self.stats["pollueurs_elimines"] += 1
 
     def _check_win_lose(self):
-        # Défaite uniquement sur les PV de la base — plus de condition sur les vies
         if self.garden_hp <= 0:
             self._show_defeat()
 

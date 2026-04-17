@@ -1,10 +1,3 @@
-"""
-╔══════════════════════════════════════════════════════════════╗
-║         PLANTES vs DÉCHETS                                   ║
-║         Inspiré de Plants vs Zombies - Thème Écologie        ║
-╚══════════════════════════════════════════════════════════════╝
-Lancement : python main.py
-"""
 
 import tkinter as tk
 from core.engine import GameEngine

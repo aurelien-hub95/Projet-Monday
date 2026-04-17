@@ -986,8 +986,16 @@ class GameScreen:
             text_col = C_TEXT if affordable else "#555555"
             cost_col = C_SUN if affordable else "#886600"
 
-            c.create_text(x + 20, y + h // 2 - 5, text=data["emoji"],
-                          font=("Arial", 20), tags=("defender_bar", card_tag))
+            # Emoji centré — on retire le variation selector Unicode (\uFE0F)
+            # qui décale le rendu de certains emojis comme ☀️ dans tkinter
+            emoji_x = x + 16
+            emoji_text = data["emoji"].replace("\uFE0F", "")
+            c.create_text(emoji_x, y + h // 2,
+                          text=emoji_text,
+                          font=("Arial", 20),
+                          anchor="center",
+                          tags=("defender_bar", card_tag))
+
             short = data["label"].split(" ", 1)[-1]
             c.create_text(x + 34, y + 12, text=short, font=("Arial", 7, "bold"),
                           fill=text_col, anchor="w", tags=("defender_bar", card_tag))
@@ -1050,8 +1058,6 @@ class GameScreen:
         c.create_text(10, 36, anchor="w", text=f"☀️ {eng.sun}",
                       font=("Arial", 14, "bold"), fill=C_SUN, tags="hud")
 
-        # Cœurs/vies supprimés — plus d'affichage ici
-
         c.create_text(220, 28, anchor="w", text=f"🏆 {eng.score}",
                       font=("Arial", 13, "bold"), fill=C_VICTORY, tags="hud")
 
@@ -1079,7 +1085,6 @@ class GameScreen:
                            bar_x1 + int((bar_x2 - bar_x1) * ratio), bar_y2,
                            fill=fill_col, outline="", tags="hud")
 
-        # Valeur numérique des PV de la base
         c.create_text(bar_x2 + 10, 23, anchor="w",
                       text=f"{int(eng.garden_hp)}/{eng.garden_max_hp}",
                       font=("Arial", 9), fill="#dbffd2", tags="hud")
