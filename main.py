@@ -12,7 +12,7 @@ from core.engine import GameEngine
 
 def main():
     root = tk.Tk()
-    root.title("🌱 Plantes vs Déchets ♻️")
+    root.title("The Last Garden")
     root.resizable(False, False)
     root.configure(bg="#1a2e1a")
 
