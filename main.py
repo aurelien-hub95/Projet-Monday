@@ -1,19 +1,18 @@
 """
 ╔══════════════════════════════════════════════════════════════╗
-║         ÉCO-DÉFENSEURS vs POLLUEURS                          ║
+║         PLANTES vs DÉCHETS                                   ║
 ║         Inspiré de Plants vs Zombies - Thème Écologie        ║
 ╚══════════════════════════════════════════════════════════════╝
 Lancement : python main.py
 """
 
 import tkinter as tk
-from game_engine import GameEngine
-from screens import MenuScreen
+from core.engine import GameEngine
 
 
 def main():
     root = tk.Tk()
-    root.title("🌿 Éco-Défenseurs vs Pollueurs 🏭")
+    root.title("🌱 Plantes vs Déchets ♻️")
     root.resizable(False, False)
     root.configure(bg="#1a2e1a")
 

@@ -1,13 +1,13 @@
 """
-Moteur principal du jeu Éco-Défenseurs vs Pollueurs
+Moteur principal du jeu Plantes vs Déchets
 Gère la boucle de jeu, la logique, les vagues, le score.
 """
 
 import time
 import random
 import math
-from constants import *
-from entities import Defender, Pollueur, Projectile, SunToken, Explosion
+from core.constants import *
+from entities import Defender, Pollueur, Projectile, SunToken, Explosion, SlowPuddle
 
 
 class GameEngine:
@@ -15,81 +15,80 @@ class GameEngine:
 
     def __init__(self, root):
         self.root = root
-        self.state = "menu"        # menu | playing | paused | victory | defeat | shop
+        self.state = "menu"
 
-        # ── Variables de partie ────────────────────────────────
         self.level_index = 0
         self.wave_index = 0
         self.sun = INITIAL_SUN
         self.score = 0
-        self.lives = 5             # Vies restantes
+        # Plus de self.lives — supprimé complètement
+        self.garden_max_hp = GARDEN_HP_MAX
+        self.garden_hp = GARDEN_HP_MAX
         self.high_score = 0
+        self.high_level = 0
 
-        # ── Entités ────────────────────────────────────────────
         self.defenders: list[Defender] = []
         self.pollueurs: list[Pollueur] = []
         self.projectiles: list[Projectile] = []
         self.sun_tokens: list[SunToken] = []
         self.explosions: list[Explosion] = []
 
-        # ── Grille ─────────────────────────────────────────────
         self.grid = [[None] * GRID_COLS for _ in range(GRID_ROWS)]
 
-        # ── Sélection ──────────────────────────────────────────
-        self.selected_defender = None   # Type sélectionné dans la palette
-        self.hover_cell = None          # (row, col) survol
+        self.selected_defender = None
+        self.hover_cell = None
 
-        # ── Timing ─────────────────────────────────────────────
         self.last_tick = 0
         self.last_wave_time = 0
         self.last_sun_spawn = 0
-        self.spawn_queue = []           # Pollueurs à spawner
+        self.spawn_queue = []
         self.spawn_index = 0
         self.next_spawn_time = 0
         self.wave_active = False
-        self.wave_cleared = False
         self._loop_id = None
 
-        # ── Canvas principal ───────────────────────────────────
         self.canvas = None
-        self._ui_ids = []              # IDs d'éléments UI persistants
+        self._ui_ids = []
+        self._messages = []
+        self._last_eco_msg = {}
 
-        # ── Messages temporaires ───────────────────────────────
-        self._messages = []            # [(text, color, end_time, canvas_id)]
-
-        # ── Statistiques session ───────────────────────────────
         self.stats = {
             "pollueurs_elimines": 0,
             "defenders_perdus": 0,
             "soleils_collectes": 0,
             "vagues_survivees": 0,
         }
-
-    # ══════════════════════════════════════════════════════════
-    #  NAVIGATION
-    # ══════════════════════════════════════════════════════════
+        self._killed_ids: set = set()
 
     def show_menu(self):
         self.state = "menu"
         self._stop_loop()
         self._clear_screen()
-        from screens import MenuScreen
+        from ui.screens import MenuScreen
         MenuScreen(self.root, self)
 
     def show_shop(self):
-        """Écran entre les niveaux."""
         self.state = "shop"
         self._stop_loop()
         self._clear_screen()
-        from screens import ShopScreen
+        from ui.screens import ShopScreen
         ShopScreen(self.root, self)
 
     def start_game(self, level_index=0):
+        # Réinitialisation complète seulement si on recommence depuis le début (level 0)
+        # ou si c'est le tout premier lancement
+        is_fresh_start = (level_index == 0)
+
         self.level_index = level_index
         self.wave_index = 0
         self.sun = INITIAL_SUN + LEVELS[level_index]["sun_bonus"]
         self.score = 0
-        self.lives = 5
+        self.garden_max_hp = GARDEN_HP_MAX
+
+        # Les PV de la base ne se réinitialisent qu'au vrai restart (level 0)
+        if is_fresh_start:
+            self.garden_hp = self.garden_max_hp
+
         self.defenders.clear()
         self.pollueurs.clear()
         self.projectiles.clear()
@@ -99,7 +98,9 @@ class GameEngine:
         self.spawn_queue = []
         self.spawn_index = 0
         self.wave_active = False
+        self._last_eco_msg = {}
         self.stats = {k: 0 for k in self.stats}
+        self._killed_ids = set()
 
         self._clear_screen()
         self._build_game_ui()
@@ -107,7 +108,7 @@ class GameEngine:
 
         self.last_tick = time.time() * 1000
         self.last_sun_spawn = self.last_tick
-        self.last_wave_time = self.last_tick + 5000   # 5 s de grâce au début
+        self.last_wave_time = self.last_tick + 5000
 
         self._start_loop()
 
@@ -119,10 +120,6 @@ class GameEngine:
         if self._loop_id:
             self.root.after_cancel(self._loop_id)
             self._loop_id = None
-
-    # ══════════════════════════════════════════════════════════
-    #  BOUCLE DE JEU
-    # ══════════════════════════════════════════════════════════
 
     def _game_loop(self):
         if self.state != "playing":
@@ -139,6 +136,7 @@ class GameEngine:
         self._update_projectiles(dt)
         self._update_sun_tokens(dt)
         self._update_explosions()
+        self._update_slow_puddles(dt)
         self._cleanup()
         self._check_win_lose()
         self._draw_all()
@@ -147,15 +145,10 @@ class GameEngine:
 
         self._loop_id = self.root.after(TICK_MS, self._game_loop)
 
-    # ══════════════════════════════════════════════════════════
-    #  LOGIQUE DE VAGUE
-    # ══════════════════════════════════════════════════════════
-
     def _update_wave_logic(self, now):
         level = LEVELS[self.level_index]
         waves = level["waves"]
 
-        # Si spawn en cours
         if self.spawn_queue:
             if now >= self.next_spawn_time:
                 ptype = self.spawn_queue.pop(0)
@@ -163,25 +156,20 @@ class GameEngine:
                 p = Pollueur(ptype, row, self)
                 self.pollueurs.append(p)
                 self.next_spawn_time = now + random.randint(1500, 3500)
+                self._show_eco_spawn_message(ptype, now)
             return
 
-        # Vague terminée ?
         if self.wave_active and not self.pollueurs:
             self.wave_active = False
             self.wave_index += 1
             self.stats["vagues_survivees"] += 1
-            self.last_wave_time = now + 8000   # Repos entre vagues
+            self.last_wave_time = now + 8000
             if self.wave_index >= len(waves):
-                # Niveau terminé
                 self._on_level_complete()
                 return
             else:
-                self._show_message(
-                    random.choice(WAVE_MESSAGES),
-                    C_WAVE_TEXT, duration=3000
-                )
+                self._show_message(random.choice(WAVE_MESSAGES), C_WAVE_TEXT, duration=3000)
 
-        # Déclenche la prochaine vague
         if not self.wave_active and self.wave_index < len(waves):
             if now >= self.last_wave_time:
                 wave = waves[self.wave_index][:]
@@ -192,23 +180,28 @@ class GameEngine:
                 msg = f"🌊 Vague {self.wave_index + 1}/{len(waves)} !"
                 self._show_message(msg, C_WAVE_TEXT, duration=2500)
 
+    def _show_eco_spawn_message(self, ptype, now):
+        last = self._last_eco_msg.get(ptype, 0)
+        if now - last < 15000:
+            return
+        self._last_eco_msg[ptype] = now
+        msg = POLLUEURS[ptype].get("eco_message", "")
+        if msg:
+            self._show_eco_message(msg)
+
     def _on_level_complete(self):
         self.high_score = max(self.high_score, self.score)
+        self.high_level = max(self.high_level, self.level_index + 1)
         if self.level_index + 1 < len(LEVELS):
             self.state = "shop"
             self._stop_loop()
             self._clear_screen()
-            from screens import ShopScreen
+            from ui.screens import ShopScreen
             ShopScreen(self.root, self)
         else:
             self._show_victory()
 
-    # ══════════════════════════════════════════════════════════
-    #  MISE À JOUR DES ENTITÉS
-    # ══════════════════════════════════════════════════════════
-
     def _update_sun_spawn(self, now):
-        """Génère automatiquement des soleils."""
         if now - self.last_sun_spawn >= SUN_SPAWN_INTERVAL:
             x = random.randint(GRID_X, GRID_X + GRID_COLS * CELL_W)
             y = random.randint(GRID_Y, GRID_Y + GRID_ROWS * CELL_H)
@@ -216,7 +209,6 @@ class GameEngine:
             self.sun_tokens.append(token)
             self.last_sun_spawn = now
 
-        # Soleils produits par les tournesols / panneaux
         for d in self.defenders:
             if not d.alive:
                 continue
@@ -231,16 +223,82 @@ class GameEngine:
                 continue
             if d.action in ("shoot", "shoot_multi"):
                 self._defender_shoot(d)
+            elif d.action == "explode":
+                self._defender_explode_auto(d)
+            elif d.action == "slow":
+                self._defender_slow_auto(d)
 
-    def _defender_shoot(self, d):
-        """Vérifie s'il y a un ennemi à portée et tire."""
+    def _defender_explode_auto(self, d):
         if not d.can_act():
             return
-        targets_in_row = [p for p in self.pollueurs
-                          if p.alive and p.row == d.row and p.px > d.px]
-        if not targets_in_row:
+        nearby = [
+            p for p in self.pollueurs
+            if p.alive
+               and abs(p.row - d.row) <= 1
+               and abs(p.px - d.px) <= CELL_W
+        ]
+        if not nearby:
+            return
+        for p in self.pollueurs:
+            if not p.alive:
+                continue
+            if math.hypot(p.px - d.px, p.py - d.py) <= d.range:
+                p.take_damage(d.action_val)
+                if not p.alive:
+                    self._on_pollueur_killed(p)
+        self.explosions.append(Explosion(d.px, d.py, d.range, self.canvas))
+        d.mark_acted()
+
+    def _defender_slow_auto(self, d):
+        if not d.can_act():
+            return
+        slowed = False
+        for p in self.pollueurs:
+            if p.alive and p.row == d.row and 0 < d.px - p.px <= d.range:
+                p.apply_slow(3000)
+                slowed = True
+        if slowed:
+            self.projectiles.append(Projectile(d.px + 30, d.py, 1, 0, "💧", "#0099cc", d.row))
+            d.mark_acted()
+            self._spawn_slow_puddle(d.px, d.py, d.row)
+
+    def _spawn_slow_puddle(self, x, y, row):
+        """Crée une flaque de ralentissement qui persiste 6 secondes sur la rangée."""
+        puddle = SlowPuddle(x, y, row, self.canvas)
+        if not hasattr(self, 'slow_puddles'):
+            self.slow_puddles = []
+        self.slow_puddles.append(puddle)
+
+    def _defender_shoot(self, d):
+        if not d.can_act():
             return
 
+        if d.action == "shoot_multi":
+            fired = False
+            rows_to_check = list(range(max(0, d.row - 2), min(GRID_ROWS, d.row + 3)))
+            for nr in rows_to_check:
+                targets = [p for p in self.pollueurs if p.alive and p.row == nr and p.px > d.px]
+                if not targets:
+                    continue
+                dmg = d.action_val if nr == d.row else d.action_val // 2
+                proj = Projectile(
+                    x=d.px + 30,
+                    y=GRID_Y + nr * CELL_H + CELL_H // 2,
+                    direction=1,
+                    damage=dmg,
+                    emoji=d.projectile_emoji,
+                    color=d.color,
+                    target_row=nr
+                )
+                self.projectiles.append(proj)
+                fired = True
+            if fired:
+                d.mark_acted()
+            return
+
+        targets_in_row = [p for p in self.pollueurs if p.alive and p.row == d.row and p.px > d.px]
+        if not targets_in_row:
+            return
         d.mark_acted()
         proj = Projectile(
             x=d.px + 30,
@@ -253,27 +311,10 @@ class GameEngine:
         )
         self.projectiles.append(proj)
 
-        if d.action == "shoot_multi":
-            # Tire aussi sur les rangées adjacentes
-            for dr in [-1, 1]:
-                nr = d.row + dr
-                if 0 <= nr < GRID_ROWS:
-                    proj2 = Projectile(
-                        x=d.px + 30,
-                        y=GRID_Y + nr * CELL_H + CELL_H // 2,
-                        direction=1,
-                        damage=d.action_val // 2,
-                        emoji=d.projectile_emoji,
-                        color=d.color,
-                        target_row=nr
-                    )
-                    self.projectiles.append(proj2)
-
     def _update_pollueurs(self, dt):
         for p in self.pollueurs:
             if not p.alive:
                 continue
-            # Algue slow
             p.update(dt, self.defenders)
 
     def _update_projectiles(self, dt):
@@ -293,24 +334,40 @@ class GameEngine:
             if t.alive:
                 t.update(dt)
 
+    def _update_slow_puddles(self, dt):
+        if not hasattr(self, 'slow_puddles'):
+            self.slow_puddles = []
+        for puddle in self.slow_puddles:
+            if puddle.alive:
+                puddle.update(dt)
+                for p in self.pollueurs:
+                    if p.alive and p.row == puddle.row and abs(p.px - puddle.x) < puddle.radius:
+                        p.apply_slow(1500)
+        for puddle in list(self.slow_puddles):
+            if not puddle.alive:
+                puddle.erase(self.canvas)
+                self.slow_puddles.remove(puddle)
+
     def _update_explosions(self):
         for ex in self.explosions:
             if ex.alive:
                 ex.update()
 
     def _cleanup(self):
-        """Supprime les entités mortes."""
-        # Pollueurs morts
         for p in list(self.pollueurs):
             if not p.alive or p.reached_end:
                 if p.reached_end:
-                    self.lives -= 1
-                    self._show_message(f"💔 Vie perdue ! ({self.lives} restantes)",
-                                        "#ff2244", duration=1500)
+                    damage = max(25, p.damage * 4)
+                    self.garden_hp = max(0, self.garden_hp - damage)
+                    # Plus de recalcul de self.lives — supprimé
+                    self._show_message(
+                        f"🏡 Jardin touché ! -{damage}  |  {int(self.garden_hp)}/{self.garden_max_hp}",
+                        "#ff7744",
+                        duration=1800
+                    )
                 p.erase(self.canvas)
                 self.pollueurs.remove(p)
 
-        # Défenseurs morts
         for d in list(self.defenders):
             if not d.alive:
                 self.grid[d.row][d.col] = None
@@ -318,38 +375,35 @@ class GameEngine:
                 self.defenders.remove(d)
                 self.stats["defenders_perdus"] += 1
 
-        # Projectiles
         for proj in list(self.projectiles):
             if not proj.alive:
                 proj.erase(self.canvas)
                 self.projectiles.remove(proj)
 
-        # Tokens soleil
         for t in list(self.sun_tokens):
             if not t.alive:
                 t.erase(self.canvas)
                 self.sun_tokens.remove(t)
 
-        # Explosions
         for ex in list(self.explosions):
             if not ex.alive:
                 ex.erase(self.canvas)
                 self.explosions.remove(ex)
 
     def _on_pollueur_killed(self, p):
+        pid = id(p)
+        if pid in self._killed_ids:
+            return
+        self._killed_ids.add(pid)
         self.score += p.reward
         self.stats["pollueurs_elimines"] += 1
 
     def _check_win_lose(self):
-        if self.lives <= 0:
+        # Défaite uniquement sur les PV de la base — plus de condition sur les vies
+        if self.garden_hp <= 0:
             self._show_defeat()
 
-    # ══════════════════════════════════════════════════════════
-    #  ACTIONS JOUEUR
-    # ══════════════════════════════════════════════════════════
-
     def place_defender(self, row, col):
-        """Tente de placer le défenseur sélectionné."""
         if not self.selected_defender:
             return
         dtype = self.selected_defender
@@ -359,18 +413,17 @@ class GameEngine:
             self._show_message("❌ Cellule occupée !", "#ff4444", duration=1200)
             return
         if self.sun < cost:
-            self._show_message(f"❌ Pas assez d'énergie ! (coût : {cost} ☀️)",
-                                "#ff8800", duration=1500)
+            self._show_message(f"❌ Pas assez d'énergie ! (coût : {cost} ☀️)", "#ff8800", duration=1500)
             return
 
         self.sun -= cost
         d = Defender(dtype, row, col, self.canvas)
         self.grid[row][col] = d
         self.defenders.append(d)
+        self.selected_defender = None
         self._update_hud()
 
     def collect_sun(self, mx, my):
-        """Collecte un jeton soleil cliqué."""
         for t in list(self.sun_tokens):
             if t.alive and t.is_clicked(mx, my):
                 self.sun += t.value
@@ -382,7 +435,6 @@ class GameEngine:
         return False
 
     def remove_defender(self, row, col):
-        """Supprime un défenseur (clic droit)."""
         d = self.grid[row][col]
         if d:
             refund = DEFENDERS[d.dtype]["cost"] // 2
@@ -392,50 +444,37 @@ class GameEngine:
             self._show_message(f"🔄 Remboursement : {refund} ☀️", C_SUN, duration=1200)
 
     def activate_champion(self, row, col):
-        """Déclenche l'action spéciale du champignon (explosion)."""
         d = self.grid[row][col]
         if not d or d.dtype != "champignon" or not d.can_act():
             return
-        cx = d.px
-        cy = d.py
-        radius = d.range
-        # Endommage tous les pollueurs dans le rayon
+        cx, cy = d.px, d.py
         for p in self.pollueurs:
             if not p.alive:
                 continue
-            dist = math.hypot(p.px - cx, p.py - cy)
-            if dist <= radius:
+            if math.hypot(p.px - cx, p.py - cy) <= d.range:
                 p.take_damage(d.action_val)
                 if not p.alive:
                     self._on_pollueur_killed(p)
-        ex = Explosion(cx, cy, radius, self.canvas)
-        self.explosions.append(ex)
+        self.explosions.append(Explosion(cx, cy, d.range, self.canvas))
         d.mark_acted()
 
     def activate_algue_slow(self, row, col):
-        """L'algue ralentit les ennemis proches."""
         d = self.grid[row][col]
         if not d or d.dtype != "algue" or not d.can_act():
             return
         for p in self.pollueurs:
-            if not p.alive:
-                continue
-            if p.row == d.row:
-                dist = abs(p.px - d.px)
-                if dist <= d.range:
-                    p.apply_slow(3000)
-        proj = Projectile(d.px + 30, d.py, 1, 0, "💧", "#0099cc", d.row)
-        self.projectiles.append(proj)
+            if p.alive and p.row == d.row and abs(p.px - d.px) <= d.range:
+                p.apply_slow(3000)
+        self.projectiles.append(Projectile(d.px + 30, d.py, 1, 0, "💧", "#0099cc", d.row))
         d.mark_acted()
-
-    # ══════════════════════════════════════════════════════════
-    #  DESSIN
-    # ══════════════════════════════════════════════════════════
 
     def _draw_all(self):
         if not self.canvas:
             return
-        # Dessine dans le bon ordre (couches)
+        if hasattr(self, 'slow_puddles'):
+            for puddle in self.slow_puddles:
+                if puddle.alive:
+                    puddle.draw(self.canvas)
         for d in self.defenders:
             if d.alive:
                 d.draw(self.canvas)
@@ -452,69 +491,82 @@ class GameEngine:
             if ex.alive:
                 ex.draw(self.canvas)
 
-    # ══════════════════════════════════════════════════════════
-    #  CONSTRUCTION UI
-    # ══════════════════════════════════════════════════════════
-
     def _build_game_ui(self):
-        from screens import GameScreen
+        from ui.screens import GameScreen
         self.game_screen = GameScreen(self.root, self)
         self.canvas = self.game_screen.canvas
 
     def _clear_screen(self):
         for w in self.root.winfo_children():
+            if hasattr(w, "_active"):
+                w._active = False
+            for child in w.winfo_children():
+                if hasattr(child, "_active"):
+                    child._active = False
+        for w in self.root.winfo_children():
             w.destroy()
         self.canvas = None
-
-    # ══════════════════════════════════════════════════════════
-    #  HUD
-    # ══════════════════════════════════════════════════════════
 
     def _update_hud(self):
         if hasattr(self, "game_screen") and self.game_screen:
             self.game_screen.update_hud()
 
-    # ══════════════════════════════════════════════════════════
-    #  MESSAGES TEMPORAIRES
-    # ══════════════════════════════════════════════════════════
-
     def _show_message(self, text, color, duration=2000):
         if not self.canvas:
             return
         now = time.time() * 1000
-        y_offset = 70 + len(self._messages) * 28
+        y_offset = 160 + len([m for m in self._messages if m[4] != "eco"]) * 28
         cid = self.canvas.create_text(
             WINDOW_W // 2, y_offset,
             text=text,
-            font=("Arial", 14, "bold"),
+            font=("Arial", 13, "bold"),
             fill=color
         )
-        self._messages.append((text, color, now + duration, cid))
+        self._messages.append((text, color, now + duration, cid, "normal"))
+
+    def _show_eco_message(self, text):
+        if not self.canvas:
+            return
+        now = time.time() * 1000
+        self._messages = [m for m in self._messages if m[4] != "eco"]
+
+        y = GRID_Y + GRID_ROWS * CELL_H + 30
+
+        bg = self.canvas.create_rectangle(
+            10, y - 20, WINDOW_W - 10, y + 22,
+            fill="#1a1a00", outline=C_ECO_MSG, width=2
+        )
+        cid = self.canvas.create_text(
+            WINDOW_W // 2, y,
+            text=f"🌍  {text}",
+            font=("Arial", 11, "bold"),
+            fill=C_ECO_MSG,
+            width=WINDOW_W - 40
+        )
+        self._messages.append((text, C_ECO_MSG, now + 5000, cid, "eco"))
+        self._messages.append(("bg", "", now + 5000, bg, "eco"))
 
     def _update_messages(self, now):
         if not self.canvas:
             return
         remaining = []
-        for (text, color, end, cid) in self._messages:
+        for item in self._messages:
+            text, color, end, cid, mtype = item
             if now > end:
                 try:
                     self.canvas.delete(cid)
                 except Exception:
                     pass
             else:
-                remaining.append((text, color, end, cid))
+                remaining.append(item)
         self._messages = remaining
-
-    # ══════════════════════════════════════════════════════════
-    #  VICTOIRE / DÉFAITE
-    # ══════════════════════════════════════════════════════════
 
     def _show_victory(self):
         self.state = "victory"
         self._stop_loop()
         self.high_score = max(self.high_score, self.score)
         self._clear_screen()
-        from screens import VictoryScreen
+        from ui.screens import VictoryScreen
         VictoryScreen(self.root, self)
 
     def _show_defeat(self):
@@ -522,12 +574,8 @@ class GameEngine:
         self._stop_loop()
         self.high_score = max(self.high_score, self.score)
         self._clear_screen()
-        from screens import DefeatScreen
+        from ui.screens import DefeatScreen
         DefeatScreen(self.root, self)
-
-    # ══════════════════════════════════════════════════════════
-    #  PAUSE
-    # ══════════════════════════════════════════════════════════
 
     def toggle_pause(self):
         if self.state == "playing":
